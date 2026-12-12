@@ -1,0 +1,146 @@
+{
+  "source_mode": "synthetic_seed_42",
+  "seed": 42,
+  "latest_quarter": "2025-Q4",
+  "dimensions": {
+    "banks": 80,
+    "quarters": 16,
+    "asset_classes": 5,
+    "peer_groups": 4,
+    "fact_rows": 6400,
+    "duckdb_vw_bank_quarter_rows": 1280
+  },
+  "enterprise_latest_quarter": {
+    "earning_assets_usd_m": 466312.21,
+    "interest_bearing_liab_usd_m": 419323.17,
+    "nii_base_usd_m": 13868.51,
+    "nii_plus100_usd_m": 14307.09,
+    "nii_plus200_usd_m": 14745.69,
+    "nim_base_bps": 297.41,
+    "nim_plus100_bps": 306.81,
+    "nim_plus200_bps": 316.22,
+    "nim_delta_plus100_bps": 9.41,
+    "nim_delta_plus200_bps": 18.81,
+    "blended_deposit_beta": 0.5207,
+    "banks_compressing_plus200": 25,
+    "banks_expanding_plus200": 55
+  },
+  "peer_group_shocks": [
+    {
+      "peer_group": "Midwest",
+      "bank_count": 20,
+      "casa_share_pct": 50.69,
+      "blended_deposit_beta": 0.4965,
+      "nim_base_bps": 310.98,
+      "nim_plus100_bps": 324.24,
+      "nim_plus200_bps": 337.49,
+      "nim_delta_plus100_bps": 13.25,
+      "nim_delta_plus200_bps": 26.51
+    },
+    {
+      "peer_group": "Northeast",
+      "bank_count": 20,
+      "casa_share_pct": 34.28,
+      "blended_deposit_beta": 0.5786,
+      "nim_base_bps": 274.33,
+      "nim_plus100_bps": 274.11,
+      "nim_plus200_bps": 273.88,
+      "nim_delta_plus100_bps": -0.23,
+      "nim_delta_plus200_bps": -0.45
+    },
+    {
+      "peer_group": "South",
+      "bank_count": 20,
+      "casa_share_pct": 45.85,
+      "blended_deposit_beta": 0.5207,
+      "nim_base_bps": 287.05,
+      "nim_plus100_bps": 296.48,
+      "nim_plus200_bps": 305.91,
+      "nim_delta_plus100_bps": 9.43,
+      "nim_delta_plus200_bps": 18.86
+    },
+    {
+      "peer_group": "West",
+      "bank_count": 20,
+      "casa_share_pct": 52.89,
+      "blended_deposit_beta": 0.4855,
+      "nim_base_bps": 320.94,
+      "nim_plus100_bps": 336.06,
+      "nim_plus200_bps": 351.19,
+      "nim_delta_plus100_bps": 15.12,
+      "nim_delta_plus200_bps": 30.25
+    }
+  ],
+  "funding_archetype_shocks": [
+    {
+      "funding_archetype": "Balanced Funding",
+      "bank_count": 27,
+      "casa_share_pct": 48.96,
+      "blended_deposit_beta": 0.5052,
+      "nim_base_bps": 307.64,
+      "nim_plus100_bps": 319.33,
+      "nim_plus200_bps": 331.01,
+      "nim_delta_plus100_bps": 11.69,
+      "nim_delta_plus200_bps": 23.37
+    },
+    {
+      "funding_archetype": "Retail-CASA Core",
+      "bank_count": 28,
+      "casa_share_pct": 71.87,
+      "blended_deposit_beta": 0.3907,
+      "nim_base_bps": 365.31,
+      "nim_plus100_bps": 395.04,
+      "nim_plus200_bps": 424.76,
+      "nim_delta_plus100_bps": 29.72,
+      "nim_delta_plus200_bps": 59.45
+    },
+    {
+      "funding_archetype": "Wholesale-Heavy",
+      "bank_count": 25,
+      "casa_share_pct": 19.24,
+      "blended_deposit_beta": 0.6538,
+      "nim_base_bps": 219.2,
+      "nim_plus100_bps": 206.23,
+      "nim_plus200_bps": 193.27,
+      "nim_delta_plus100_bps": -12.96,
+      "nim_delta_plus200_bps": -25.93
+    }
+  ],
+  "rls_verification": {
+    "west.treasury@bank.in": {
+      "visible_banks": 20,
+      "visible_peer_groups": [
+        "West"
+      ]
+    },
+    "northeast.treasury@bank.in": {
+      "visible_banks": 20,
+      "visible_peer_groups": [
+        "Northeast"
+      ]
+    },
+    "midwest.treasury@bank.in": {
+      "visible_banks": 20,
+      "visible_peer_groups": [
+        "Midwest"
+      ]
+    },
+    "south.treasury@bank.in": {
+      "visible_banks": 20,
+      "visible_peer_groups": [
+        "South"
+      ]
+    },
+    "cro@bank.in": {
+      "visible_banks": 80,
+      "visible_peer_groups": [
+        "Midwest",
+        "Northeast",
+        "South",
+        "West"
+      ]
+    }
+  },
+  "exported_csv_count": 6,
+  "generated_chart_count": 5
+}

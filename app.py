@@ -1,0 +1,267 @@
+"""Interactive Streamlit ALCO Cockpit: Banking NIM, Deposit Beta Rate-Shock & Dynamic RLS Simulator."""
+
+from __future__ import annotations
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import streamlit as st
+
+from bankkit.alm_math import (
+    apply_rls_filter,
+    compute_archetype_shock_summary,
+    compute_bank_quarter_alm_summary,
+    compute_peer_group_shock_summary,
+    compute_shock_interest_flow,
+)
+from bankkit.config import SECURITY_ROLES
+from bankkit.generator import load_or_generate_call_reports
+
+plt.rcParams["text.parse_math"] = False
+
+st.set_page_config(
+    page_title="Banking Treasury NIM, ALM & Dynamic RLS Cockpit",
+    page_icon="🏦",
+    layout="wide",
+)
+
+
+@st.cache_data(show_spinner=False)
+def load_alm_data():
+    fact, dim_bank, dim_quarter, dim_asset_class, dim_security_map, source_mode = (
+        load_or_generate_call_reports()
+    )
+    summary = compute_bank_quarter_alm_summary(
+        fact_call_reports=fact,
+        dim_bank=dim_bank,
+        dim_quarter=dim_quarter,
+        dim_asset_class=dim_asset_class,
+    )
+    return fact, dim_bank, dim_quarter, dim_asset_class, dim_security_map, summary, source_mode
+
+
+def main() -> None:
+    fact, dim_bank, dim_quarter, dim_asset_class, dim_security_map, summary, source_mode = load_alm_data()
+
+    st.title("Banking Treasury Liquidity, NIM & Rate-Shock Cockpit")
+    st.caption(
+        "FDIC Call Report Star Schema | Deposit Beta Economics (Retail CASA 0.25 vs Wholesale Term 0.75) "
+        f"| Dynamic USERPRINCIPALNAME() RLS Simulator | Source: `{source_mode}`"
+    )
+
+    # Sidebar: Dynamic RLS Simulator + Rate Shock Controls
+    st.sidebar.header("Dynamic RLS (`USERPRINCIPALNAME()`)")
+    preset_upns = [
+        "cro@bank.in",
+        "west.treasury@bank.in",
+        "northeast.treasury@bank.in",
+        "midwest.treasury@bank.in",
+        "south.treasury@bank.in",
+        "unauthorized.user@bank.in",
+    ]
+    selected_preset = st.sidebar.selectbox("Select Treasury / CRO Principal", preset_upns, index=0)
+    custom_upn = st.sidebar.text_input("Or enter custom UPN email", value=selected_preset)
+    active_upn = custom_upn.strip() or selected_preset
+
+    st.sidebar.divider()
+    st.sidebar.header("ALCO Scenario & Quarter")
+    quarter_options = dim_quarter.sort_values("QuarterIndex")["QuarterLabel"].tolist()
+    selected_quarter = st.sidebar.selectbox("Reporting Quarter", quarter_options, index=len(quarter_options) - 1)
+    custom_shock_bps = st.sidebar.select_slider(
+        "Parallel Rate Shock (bps)",
+        options=[-100, 0, 50, 100, 150, 200, 300],
+        value=200,
+    )
+
+    # Apply Power BI-equivalent Dynamic RLS filter
+    rls_summary = apply_rls_filter(summary, active_upn, dim_security_map)
+    rls_fact = apply_rls_filter(fact, active_upn, dim_security_map)
+
+    visible_peers = sorted(rls_summary["PeerGroup"].unique().tolist()) if not rls_summary.empty else []
+    visible_banks = int(rls_summary["BankID"].nunique()) if not rls_summary.empty else 0
+
+    if visible_banks == 0:
+        st.error(
+            f"Access Denied under `Treasury_Dynamic_RLS` for `{active_upn}`: "
+            "0 Peer Groups and 0 banks match `[TreasuryEmail] = USERPRINCIPALNAME() || [GroupCROEmail] = USERPRINCIPALNAME()`."
+        )
+        with st.expander("View DimSecurityMap Governance Table"):
+            st.dataframe(dim_security_map, use_container_width=True)
+        return
+
+    st.info(
+        f"**Active RLS Context (`USERPRINCIPALNAME()`):** `{active_upn}` | "
+        f"**Visible Peer Groups:** {', '.join(visible_peers)} | "
+        f"**Visible Banks:** {visible_banks} of {len(dim_bank)}"
+    )
+
+    # Filter to selected quarter
+    q_df = rls_summary[rls_summary["QuarterLabel"] == selected_quarter].copy()
+    q_id = int(dim_quarter.loc[dim_quarter["QuarterLabel"] == selected_quarter, "QuarterID"].iloc[0])
+    q_fact = rls_fact[rls_fact["QuarterID"] == q_id].merge(
+        dim_asset_class[["AssetClassID", "AssetClass", "BalanceSheetSide"]],
+        on="AssetClassID",
+        how="left",
+    )
+
+    # Compute custom shock NII on the fly
+    q_fact["NII_Custom_M"] = compute_shock_interest_flow(
+        q_fact["AverageBalanceUSD_M"],
+        q_fact["BaseRatePct"],
+        q_fact["RepricingBeta"],
+        q_fact["BalanceSheetSide"],
+        int(custom_shock_bps),
+    )
+    custom_bank_nii = q_fact.groupby("BankID", as_index=False)["NII_Custom_M"].sum()
+    q_df = q_df.merge(custom_bank_nii, on="BankID", how="left")
+    q_df["NIM_Custom_Bps"] = (q_df["NII_Custom_M"] / q_df["EarningAssets_M"]) * 10000.0
+    q_df["NIM_Delta_Custom_Bps"] = q_df["NIM_Custom_Bps"] - q_df["NIM_Base_Bps"]
+
+    # Enterprise / RLS-Scoped KPIs
+    total_ea = float(q_df["EarningAssets_M"].sum())
+    total_liab = float(q_df["InterestBearingLiab_M"].sum())
+    nii_base = float(q_df["NII_Base_M"].sum())
+    nii_custom = float(q_df["NII_Custom_M"].sum())
+    nim_base_bps = (nii_base / total_ea) * 10000.0
+    nim_custom_bps = (nii_custom / total_ea) * 10000.0
+    nim_delta_bps = nim_custom_bps - nim_base_bps
+    blended_dep_beta = float(q_df["WeightedLiabBeta_Num"].sum() / total_liab)
+    casa_share_pct = float(q_df["RetailCASA_M"].sum() / total_liab * 100.0)
+
+    c1, c2, c3, c4, c5 = st.columns(5)
+    c1.metric("Earning Assets ($M)", f"${total_ea:,.0f}M")
+    c2.metric(f"Base NII ({selected_quarter})", f"${nii_base:,.1f}M")
+    c3.metric("Base NIM (bps)", f"{nim_base_bps:.1f} bps")
+    c4.metric(
+        f"Shocked NIM ({custom_shock_bps:+d} bps)",
+        f"{nim_custom_bps:.1f} bps",
+        delta=f"{nim_delta_bps:+.1f} bps",
+    )
+    c5.metric("Blended Deposit Beta", f"{blended_dep_beta:.4f}", delta=f"CASA {casa_share_pct:.1f}%")
+
+    tab1, tab2, tab3 = st.tabs([
+        "Rate-Shock Matrix & Archetypes",
+        "NIM Trajectory & Beta Dispersion",
+        "Bank-Level Governance & RLS Audit",
+    ])
+
+    with tab1:
+        col_left, col_right = st.columns(2)
+        with col_left:
+            st.subheader("Peer Group Rate-Shock Summary")
+            peer_tbl = compute_peer_group_shock_summary(rls_summary, quarter_label=selected_quarter)
+            st.dataframe(
+                peer_tbl[
+                    [
+                        "PeerGroup", "BankCount", "CASASharePct", "BlendedDepositBeta",
+                        "NIM_Base_Bps", "NIM_Plus100_Bps", "NIM_Plus200_Bps",
+                        "NIM_Delta_Plus100_Bps", "NIM_Delta_Plus200_Bps",
+                    ]
+                ].round(2),
+                use_container_width=True,
+                hide_index=True,
+            )
+
+        with col_right:
+            st.subheader("Funding Archetype Shock Economics")
+            arch_tbl = compute_archetype_shock_summary(rls_summary, quarter_label=selected_quarter)
+            st.dataframe(
+                arch_tbl[
+                    [
+                        "FundingArchetype", "BankCount", "CASASharePct", "BlendedDepositBeta",
+                        "NIM_Base_Bps", "NIM_Plus100_Bps", "NIM_Plus200_Bps",
+                        "NIM_Delta_Plus100_Bps", "NIM_Delta_Plus200_Bps",
+                    ]
+                ].round(2),
+                use_container_width=True,
+                hide_index=True,
+            )
+
+        st.subheader("Balance Sheet Schedule Breakdown (Selected Quarter)")
+        class_tbl = (
+            q_fact.groupby(["AssetClass", "BalanceSheetSide"], as_index=False)
+            .agg(
+                TotalBalance_M=("AverageBalanceUSD_M", "sum"),
+                WeightedBetaNum=("AverageBalanceUSD_M", lambda s: float((s * q_fact.loc[s.index, "RepricingBeta"]).sum())),
+                BaseInterest_M=("AnnualizedInterestFlowUSD_M", "sum"),
+                BaseNII_M=("SignedAnnualNIIUSD_M", "sum"),
+                ShockedNII_M=("NII_Custom_M", "sum"),
+            )
+        )
+        class_tbl["RepricingBeta"] = class_tbl["WeightedBetaNum"] / class_tbl["TotalBalance_M"]
+        class_tbl["NII_Shock_Delta_M"] = class_tbl["ShockedNII_M"] - class_tbl["BaseNII_M"]
+        st.dataframe(
+            class_tbl[
+                ["AssetClass", "BalanceSheetSide", "TotalBalance_M", "RepricingBeta", "BaseNII_M", "ShockedNII_M", "NII_Shock_Delta_M"]
+            ].round(2),
+            use_container_width=True,
+            hide_index=True,
+        )
+
+    with tab2:
+        col_a, col_b = st.columns(2)
+        with col_a:
+            st.subheader("Quarterly NIM Trajectory (bps)")
+            traj = (
+                rls_summary.groupby(["QuarterIndex", "QuarterLabel", "PeerGroup"], as_index=False)
+                .agg(NII_Base_M=("NII_Base_M", "sum"), EarningAssets_M=("EarningAssets_M", "sum"))
+                .sort_values("QuarterIndex")
+            )
+            traj["NIM_Bps"] = (traj["NII_Base_M"] / traj["EarningAssets_M"]) * 10000.0
+            piv = traj.pivot(index="QuarterLabel", columns="PeerGroup", values="NIM_Bps")
+            ordered_q = dim_quarter.sort_values("QuarterIndex")["QuarterLabel"].tolist()
+            piv = piv.reindex(ordered_q)
+            st.line_chart(piv)
+
+        with col_b:
+            st.subheader(f"Blended Deposit Beta vs {custom_shock_bps:+d} Bps NIM Delta")
+            fig, ax = plt.subplots(figsize=(7.5, 4.4), dpi=140)
+            colors = {
+                "Retail-CASA Core": "#0D9488",
+                "Balanced Funding": "#2563EB",
+                "Wholesale-Heavy": "#DC2626",
+            }
+            for arch_name, col in colors.items():
+                sub = q_df[q_df["FundingArchetype"] == arch_name]
+                if not sub.empty:
+                    ax.scatter(
+                        sub["BlendedDepositBeta"],
+                        sub["NIM_Delta_Custom_Bps"],
+                        s=np.clip(sub["EarningAssets_M"] / 150.0, 40, 220),
+                        color=col,
+                        alpha=0.82,
+                        edgecolors="#0F172A",
+                        linewidth=0.6,
+                        label=f"{arch_name} (n={len(sub)})",
+                    )
+            ax.axhline(0, color="#DC2626", linewidth=1.1, linestyle="--")
+            ax.set_xlabel("Blended Deposit Repricing Beta")
+            ax.set_ylabel(f"NIM Delta ({custom_shock_bps:+d} bps)")
+            ax.grid(True, linestyle="--", alpha=0.35)
+            ax.legend(fontsize=8.5, loc="upper right")
+            fig.tight_layout()
+            st.pyplot(fig)
+            plt.close(fig)
+
+    with tab3:
+        st.subheader(f"Visible FDIC Institutions ({selected_quarter}, {custom_shock_bps:+d} Bps Shock)")
+        display_cols = [
+            "FDICCertID", "BankName", "PeerGroup", "AssetTier", "FundingArchetype",
+            "EarningAssets_M", "CASASharePct", "BlendedAssetBeta", "BlendedDepositBeta",
+            "NIM_Base_Bps", "NIM_Custom_Bps", "NIM_Delta_Custom_Bps",
+            "NIM_QoQ_Bps_Change", "NIM_YoY_Bps_Change",
+        ]
+        st.dataframe(
+            q_df[display_cols].sort_values("NIM_Delta_Custom_Bps").round(2),
+            use_container_width=True,
+            hide_index=True,
+        )
+
+        with st.expander("Dynamic RLS Security Mapping (`DimSecurityMap`)"):
+            st.dataframe(dim_security_map, use_container_width=True, hide_index=True)
+
+
+if __name__ == "__main__":
+    main()

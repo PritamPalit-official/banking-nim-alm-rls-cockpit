@@ -1,0 +1,180 @@
+// =============================================================================
+// DAX Measures & Dynamic Row-Level Security (RLS) for Banking NIM & ALM Cockpit
+// File: dax/alm_nim_rls.dax
+// =============================================================================
+
+// -----------------------------------------------------------------------------
+// 1. Base Balance Sheet & Interest Flow Measures
+// -----------------------------------------------------------------------------
+Earning Assets ($M) =
+CALCULATE(
+    SUM(FactCallReports[AverageBalanceUSD_M]),
+    DimAssetClass[BalanceSheetSide] = "Asset"
+)
+
+Interest-Bearing Liabilities ($M) =
+CALCULATE(
+    SUM(FactCallReports[AverageBalanceUSD_M]),
+    DimAssetClass[BalanceSheetSide] = "Liability"
+)
+
+Retail CASA Deposits ($M) =
+CALCULATE(
+    SUM(FactCallReports[AverageBalanceUSD_M]),
+    DimAssetClass[AssetClass] = "Retail CASA Deposits"
+)
+
+Wholesale Term Deposits ($M) =
+CALCULATE(
+    SUM(FactCallReports[AverageBalanceUSD_M]),
+    DimAssetClass[AssetClass] = "Wholesale Term Deposits"
+)
+
+CASA Share (%) =
+DIVIDE([Retail CASA Deposits ($M)], [Interest-Bearing Liabilities ($M)], 0)
+
+Interest Income ($M) =
+CALCULATE(
+    SUM(FactCallReports[AnnualizedInterestFlowUSD_M]),
+    DimAssetClass[BalanceSheetSide] = "Asset"
+)
+
+Interest Expense ($M) =
+CALCULATE(
+    SUM(FactCallReports[AnnualizedInterestFlowUSD_M]),
+    DimAssetClass[BalanceSheetSide] = "Liability"
+)
+
+Base NII ($M) =
+SUM(FactCallReports[SignedAnnualNIIUSD_M])
+
+// Net Interest Margin = Net Interest Income / Earning Assets
+Base NIM (%) =
+DIVIDE([Base NII ($M)], [Earning Assets ($M)], 0)
+
+Base NIM (Bps) =
+[Base NIM (%)] * 10000
+
+// -----------------------------------------------------------------------------
+// 2. Deposit Beta & Asset Repricing Beta Measures
+// -----------------------------------------------------------------------------
+Blended Asset Beta =
+DIVIDE(
+    CALCULATE(
+        SUMX(FactCallReports, FactCallReports[AverageBalanceUSD_M] * FactCallReports[RepricingBeta]),
+        DimAssetClass[BalanceSheetSide] = "Asset"
+    ),
+    [Earning Assets ($M)],
+    0
+)
+
+Blended Deposit Beta =
+DIVIDE(
+    CALCULATE(
+        SUMX(FactCallReports, FactCallReports[AverageBalanceUSD_M] * FactCallReports[RepricingBeta]),
+        DimAssetClass[BalanceSheetSide] = "Liability"
+    ),
+    [Interest-Bearing Liabilities ($M)],
+    0
+)
+
+Net Repricing Gap Beta =
+DIVIDE(
+    CALCULATE(
+        SUMX(FactCallReports, FactCallReports[AverageBalanceUSD_M] * FactCallReports[RepricingBeta]),
+        DimAssetClass[BalanceSheetSide] = "Asset"
+    ) -
+    CALCULATE(
+        SUMX(FactCallReports, FactCallReports[AverageBalanceUSD_M] * FactCallReports[RepricingBeta]),
+        DimAssetClass[BalanceSheetSide] = "Liability"
+    ),
+    [Earning Assets ($M)],
+    0
+)
+
+// -----------------------------------------------------------------------------
+// 3. +100 Bps & +200 Bps Parallel Rate-Shock Measures (Deposit Beta Economics)
+//    Retail CASA beta = 0.25 vs Wholesale Term beta = 0.75
+// -----------------------------------------------------------------------------
+NII +100 Bps Shock ($M) =
+SUMX(
+    FactCallReports,
+    VAR _bal = FactCallReports[AverageBalanceUSD_M]
+    VAR _shockedRate = MAX(0, FactCallReports[BaseRatePct] + FactCallReports[RepricingBeta] * 1.00)
+    VAR _side = RELATED(DimAssetClass[BalanceSheetSide])
+    RETURN
+        IF(_side = "Asset", 1, -1) * _bal * (_shockedRate / 100)
+)
+
+NII +200 Bps Shock ($M) =
+SUMX(
+    FactCallReports,
+    VAR _bal = FactCallReports[AverageBalanceUSD_M]
+    VAR _shockedRate = MAX(0, FactCallReports[BaseRatePct] + FactCallReports[RepricingBeta] * 2.00)
+    VAR _side = RELATED(DimAssetClass[BalanceSheetSide])
+    RETURN
+        IF(_side = "Asset", 1, -1) * _bal * (_shockedRate / 100)
+)
+
+NIM +100 Bps Shock (Bps) =
+DIVIDE([NII +100 Bps Shock ($M)], [Earning Assets ($M)], 0) * 10000
+
+NIM +200 Bps Shock (Bps) =
+DIVIDE([NII +200 Bps Shock ($M)], [Earning Assets ($M)], 0) * 10000
+
+NIM Delta +100 Bps (Bps) =
+[NIM +100 Bps Shock (Bps)] - [Base NIM (Bps)]
+
+NIM Delta +200 Bps (Bps) =
+[NIM +200 Bps Shock (Bps)] - [Base NIM (Bps)]
+
+// -----------------------------------------------------------------------------
+// 4. Time-Intelligence: QoQ & YoY Bps Change (Quarterly Index on DimQuarter)
+// -----------------------------------------------------------------------------
+Base NIM Prior Quarter (Bps) =
+VAR _curIdx = MAX(DimQuarter[QuarterIndex])
+RETURN
+    CALCULATE(
+        [Base NIM (Bps)],
+        REMOVEFILTERS(DimQuarter),
+        DimQuarter[QuarterIndex] = _curIdx - 1
+    )
+
+NIM QoQ Bps Change =
+VAR _prev = [Base NIM Prior Quarter (Bps)]
+RETURN
+    IF(NOT ISBLANK(_prev), [Base NIM (Bps)] - _prev, BLANK())
+
+Base NIM Prior Year (Bps) =
+VAR _curIdx = MAX(DimQuarter[QuarterIndex])
+RETURN
+    CALCULATE(
+        [Base NIM (Bps)],
+        REMOVEFILTERS(DimQuarter),
+        DimQuarter[QuarterIndex] = _curIdx - 4
+    )
+
+NIM YoY Bps Change =
+VAR _prevYr = [Base NIM Prior Year (Bps)]
+RETURN
+    IF(NOT ISBLANK(_prevYr), [Base NIM (Bps)] - _prevYr, BLANK())
+
+// -----------------------------------------------------------------------------
+// 5. Dynamic Row-Level Security (RLS) DAX Filter Expression
+//    Apply under Modeling -> Manage Roles -> Role: "Treasury_Dynamic_RLS"
+//    Table: DimSecurityMap (1:* to FactCallReports[PeerGroup])
+// -----------------------------------------------------------------------------
+// Role Filter on DimSecurityMap:
+// [TreasuryEmail] = USERPRINCIPALNAME() || [GroupCROEmail] = USERPRINCIPALNAME()
+//
+// Helper diagnostic measure to display active RLS context in Power BI report header:
+Active RLS User = USERPRINCIPALNAME()
+
+Visible Peer Groups =
+CONCATENATEX(
+    VALUES(DimSecurityMap[PeerGroup]),
+    DimSecurityMap[PeerGroup],
+    ", ",
+    DimSecurityMap[PeerGroup],
+    ASC
+)
