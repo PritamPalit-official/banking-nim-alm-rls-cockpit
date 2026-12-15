@@ -209,7 +209,6 @@ def _generate_synthetic_fact_rows(
             for class_name, bal_m in balances.items():
                 spec = asset_spec_by_name[class_name]
                 beta = float(spec["RepricingBeta"])
-                spread = float(spec["BaseSpreadPct"])
                 side = str(spec["BalanceSheetSide"])
 
                 if side == "Asset":

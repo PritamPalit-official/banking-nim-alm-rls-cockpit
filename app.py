@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -16,8 +17,8 @@ from bankkit.alm_math import (
     compute_peer_group_shock_summary,
     compute_shock_interest_flow,
 )
-from bankkit.config import SECURITY_ROLES
 from bankkit.generator import load_or_generate_call_reports
+from bankkit.monitoring import compute_alco_psi_report
 
 plt.rcParams["text.parse_math"] = False
 
@@ -141,10 +142,11 @@ def main() -> None:
     )
     c5.metric("Blended Deposit Beta", f"{blended_dep_beta:.4f}", delta=f"CASA {casa_share_pct:.1f}%")
 
-    tab1, tab2, tab3 = st.tabs([
+    tab1, tab2, tab3, tab4 = st.tabs([
         "Rate-Shock Matrix & Archetypes",
         "NIM Trajectory & Beta Dispersion",
         "Bank-Level Governance & RLS Audit",
+        "Governance & PSI Drift",
     ])
 
     with tab1:
@@ -261,6 +263,51 @@ def main() -> None:
 
         with st.expander("Dynamic RLS Security Mapping (`DimSecurityMap`)"):
             st.dataframe(dim_security_map, use_container_width=True, hide_index=True)
+
+    with tab4:
+        st.subheader("ALCO Balance-Sheet & Deposit-Beta PSI Drift Monitor")
+        st.caption(
+            "Model-Risk Governance thresholds: PSI < 0.10 (Stable) | 0.10 <= PSI < 0.25 (Watch) | PSI >= 0.25 (Drift — Re-calibrate Betas)"
+        )
+        psi_target_q = selected_quarter if int(selected_quarter[:4]) >= 2024 else "2025-Q4"
+        if psi_target_q != selected_quarter:
+            st.info(f"Selected quarter `{selected_quarter}` precedes the 2024 baseline; displaying PSI drift for `2025-Q4` vs `2024`.")
+
+        psi_report = compute_alco_psi_report(rls_summary, target_quarter=psi_target_q, baseline_year=2024)
+        p1, p2, p3, p4 = st.columns(4)
+        p1.metric("Overall ALCO Status", psi_report["overall_status"], delta=f"Max PSI {psi_report['max_psi']:.4f}")
+        p2.metric(
+            "Funding Archetype PSI",
+            f"{psi_report['metrics']['funding_archetype']['psi']:.4f}",
+            delta=psi_report["metrics"]["funding_archetype"]["status"],
+        )
+        p3.metric(
+            "CASA Share PSI",
+            f"{psi_report['metrics']['casa_share']['psi']:.4f}",
+            delta=psi_report["metrics"]["casa_share"]["status"],
+        )
+        p4.metric(
+            "Blended Deposit Beta PSI",
+            f"{psi_report['metrics']['blended_deposit_beta']['psi']:.4f}",
+            delta=psi_report["metrics"]["blended_deposit_beta"]["status"],
+        )
+
+        col_psi_left, col_psi_right = st.columns(2)
+        with col_psi_left:
+            st.markdown("**Quarter-over-Quarter PSI Drift Trajectory (vs 2024 Baseline)**")
+            traj_df = pd.DataFrame(psi_report["qoq_trajectory"]).set_index("quarter_label")
+            st.line_chart(
+                traj_df[["funding_archetype_psi", "casa_share_psi", "blended_deposit_beta_psi"]]
+            )
+
+        with col_psi_right:
+            st.markdown(f"**CASA Share Bucket Shift ({psi_target_q} vs 2024 Baseline)**")
+            casa_tbl = pd.DataFrame(psi_report["metrics"]["casa_share"]["buckets"])
+            st.dataframe(casa_tbl, use_container_width=True, hide_index=True)
+
+        st.markdown(f"**Blended Deposit Beta Bucket Shift ({psi_target_q} vs 2024 Baseline)**")
+        beta_tbl = pd.DataFrame(psi_report["metrics"]["blended_deposit_beta"]["buckets"])
+        st.dataframe(beta_tbl, use_container_width=True, hide_index=True)
 
 
 if __name__ == "__main__":

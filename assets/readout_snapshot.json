@@ -141,6 +141,174 @@
       ]
     }
   },
+  "alco_psi_drift": {
+    "target_quarter": "2025-Q4",
+    "baseline_period": "2024 (Q1-Q4 Baseline)",
+    "thresholds": {
+      "stable_lt": 0.1,
+      "watch_lt": 0.25
+    },
+    "max_psi": 0.143838,
+    "overall_status": "Watch",
+    "metrics": {
+      "funding_archetype": {
+        "label": "Funding Archetype (Liability $ Share)",
+        "psi": 8e-06,
+        "status": "Stable",
+        "buckets": [
+          {
+            "bucket": "Retail-CASA Core",
+            "baseline_pct": 27.86,
+            "current_pct": 27.83,
+            "delta_pp": -0.03,
+            "psi_component": 0.0
+          },
+          {
+            "bucket": "Balanced Funding",
+            "baseline_pct": 40.36,
+            "current_pct": 40.26,
+            "delta_pp": -0.1,
+            "psi_component": 3e-06
+          },
+          {
+            "bucket": "Wholesale-Heavy",
+            "baseline_pct": 31.78,
+            "current_pct": 31.91,
+            "delta_pp": 0.13,
+            "psi_component": 5e-06
+          }
+        ]
+      },
+      "casa_share": {
+        "label": "CASA Share (%) Buckets",
+        "psi": 0.143838,
+        "status": "Watch",
+        "buckets": [
+          {
+            "bucket": "<30% (Wholesale-Skewed)",
+            "baseline_pct": 31.25,
+            "current_pct": 31.25,
+            "delta_pp": 0.0,
+            "psi_component": 0.0
+          },
+          {
+            "bucket": "30%-50% (Balanced)",
+            "baseline_pct": 30.94,
+            "current_pct": 22.5,
+            "delta_pp": -8.44,
+            "psi_component": 0.02687
+          },
+          {
+            "bucket": "50%-65% (CASA-Tilted)",
+            "baseline_pct": 2.81,
+            "current_pct": 11.25,
+            "delta_pp": 8.44,
+            "psi_component": 0.116969
+          },
+          {
+            "bucket": ">=65% (Core Sticky)",
+            "baseline_pct": 35.0,
+            "current_pct": 35.0,
+            "delta_pp": 0.0,
+            "psi_component": 0.0
+          }
+        ]
+      },
+      "blended_deposit_beta": {
+        "label": "Blended Deposit Beta Buckets",
+        "psi": 0.043867,
+        "status": "Stable",
+        "buckets": [
+          {
+            "bucket": "<0.40 (Low Beta)",
+            "baseline_pct": 18.44,
+            "current_pct": 22.5,
+            "delta_pp": 4.06,
+            "psi_component": 0.00809
+          },
+          {
+            "bucket": "0.40-0.50 (Moderate)",
+            "baseline_pct": 19.38,
+            "current_pct": 23.75,
+            "delta_pp": 4.37,
+            "psi_component": 0.008907
+          },
+          {
+            "bucket": "0.50-0.60 (Elevated)",
+            "baseline_pct": 30.94,
+            "current_pct": 22.5,
+            "delta_pp": -8.44,
+            "psi_component": 0.02687
+          },
+          {
+            "bucket": ">=0.60 (High Beta)",
+            "baseline_pct": 31.25,
+            "current_pct": 31.25,
+            "delta_pp": 0.0,
+            "psi_component": 0.0
+          }
+        ]
+      }
+    },
+    "qoq_trajectory": [
+      {
+        "quarter_label": "2024-Q1",
+        "funding_archetype_psi": 4e-06,
+        "casa_share_psi": 0.000399,
+        "blended_deposit_beta_psi": 0.000719,
+        "max_psi": 0.000719
+      },
+      {
+        "quarter_label": "2024-Q2",
+        "funding_archetype_psi": 1e-06,
+        "casa_share_psi": 0.000399,
+        "blended_deposit_beta_psi": 0.000719,
+        "max_psi": 0.000719
+      },
+      {
+        "quarter_label": "2024-Q3",
+        "funding_archetype_psi": 5e-06,
+        "casa_share_psi": 0.000399,
+        "blended_deposit_beta_psi": 0.000289,
+        "max_psi": 0.000399
+      },
+      {
+        "quarter_label": "2024-Q4",
+        "funding_archetype_psi": 2e-06,
+        "casa_share_psi": 0.002986,
+        "blended_deposit_beta_psi": 0.001764,
+        "max_psi": 0.002986
+      },
+      {
+        "quarter_label": "2025-Q1",
+        "funding_archetype_psi": 3e-06,
+        "casa_share_psi": 0.053678,
+        "blended_deposit_beta_psi": 0.013427,
+        "max_psi": 0.053678
+      },
+      {
+        "quarter_label": "2025-Q2",
+        "funding_archetype_psi": 1.1e-05,
+        "casa_share_psi": 0.053678,
+        "blended_deposit_beta_psi": 0.013427,
+        "max_psi": 0.053678
+      },
+      {
+        "quarter_label": "2025-Q3",
+        "funding_archetype_psi": 1.2e-05,
+        "casa_share_psi": 0.080042,
+        "blended_deposit_beta_psi": 0.022474,
+        "max_psi": 0.080042
+      },
+      {
+        "quarter_label": "2025-Q4",
+        "funding_archetype_psi": 8e-06,
+        "casa_share_psi": 0.143838,
+        "blended_deposit_beta_psi": 0.043867,
+        "max_psi": 0.143838
+      }
+    ]
+  },
   "exported_csv_count": 6,
-  "generated_chart_count": 5
+  "generated_chart_count": 6
 }

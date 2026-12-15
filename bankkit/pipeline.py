@@ -22,6 +22,7 @@ from bankkit.config import (
     SEED,
 )
 from bankkit.generator import load_or_generate_call_reports
+from bankkit.monitoring import compute_alco_psi_report, generate_psi_drift_chart
 from bankkit.warehouse import build_duckdb_warehouse, export_star_schema_csvs
 
 
@@ -61,6 +62,16 @@ def run_pipeline(
     chart_paths = generate_all_charts(
         fact, dim_quarter, dim_asset_class, bank_quarter_summary, peer_shock, archetype_shock,
         images_dir=images_dir, docs_dir=docs_dir,
+    )
+
+    psi_report = compute_alco_psi_report(
+        bank_quarter_summary,
+        target_quarter=latest_quarter,
+        baseline_year=2024,
+    )
+    chart_paths["alco_psi_drift_monitor"] = generate_psi_drift_chart(
+        psi_report,
+        output_path=images_dir / "alco_psi_drift_monitor.png",
     )
 
     # Latest quarter aggregate & RLS verification metrics
@@ -148,6 +159,7 @@ def run_pipeline(
             for _, r in archetype_shock.iterrows()
         ],
         "rls_verification": rls_checks,
+        "alco_psi_drift": psi_report,
         "exported_csv_count": len(exported_csvs),
         "generated_chart_count": len(chart_paths),
     }

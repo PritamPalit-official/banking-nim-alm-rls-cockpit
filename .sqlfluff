@@ -1,0 +1,8 @@
+[sqlfluff]
+dialect = duckdb
+templater = raw
+max_line_length = 120
+exclude_rules = LT05,RF04,AL02,CP01,CP02,CP03,LT01,LT02,ST06,AM06
+
+[sqlfluff:indentation]
+tab_space_size = 4

@@ -98,15 +98,16 @@ WITH base_agg AS (
                 ELSE -f.AverageBalanceUSD_M * GREATEST(0.0, f.BaseRatePct + f.RepricingBeta * 2.0) / 100.0
             END
         ) AS NII_Plus200_M
-    FROM FactCallReports f
-    JOIN DimBank b ON f.BankID = b.BankID
-    JOIN DimQuarter q ON f.QuarterID = q.QuarterID
-    JOIN DimAssetClass a ON f.AssetClassID = a.AssetClassID
+    FROM FactCallReports AS f
+    INNER JOIN DimBank AS b ON f.BankID = b.BankID
+    INNER JOIN DimQuarter AS q ON f.QuarterID = q.QuarterID
+    INNER JOIN DimAssetClass AS a ON f.AssetClassID = a.AssetClassID
     GROUP BY
         f.BankID, b.FDICCertID, b.BankName, f.PeerGroup, b.CharterType, b.AssetTier,
         b.FundingArchetype, f.QuarterID, q.QuarterLabel, q.Year, q.QuarterNum,
         q.QuarterIndex, q.FedFundsPct
 ),
+
 with_ratios AS (
     SELECT
         *,
@@ -117,14 +118,19 @@ with_ratios AS (
         WeightedLiabBetaNum / NULLIF(InterestBearingLiab_M, 0.0) AS BlendedDepositBeta,
         (RetailCASA_M / NULLIF(InterestBearingLiab_M, 0.0)) * 100.0 AS CASASharePct
     FROM base_agg
+),
+
+final_metrics AS (
+    SELECT
+        *,
+        (NIM_Plus100_Bps - NIM_Base_Bps) AS NIM_Delta_Plus100_Bps,
+        (NIM_Plus200_Bps - NIM_Base_Bps) AS NIM_Delta_Plus200_Bps,
+        NIM_Base_Bps - LAG(NIM_Base_Bps, 1) OVER (PARTITION BY BankID ORDER BY QuarterIndex) AS NIM_QoQ_Bps_Change,
+        NIM_Base_Bps - LAG(NIM_Base_Bps, 4) OVER (PARTITION BY BankID ORDER BY QuarterIndex) AS NIM_YoY_Bps_Change
+    FROM with_ratios
 )
-SELECT
-    *,
-    (NIM_Plus100_Bps - NIM_Base_Bps) AS NIM_Delta_Plus100_Bps,
-    (NIM_Plus200_Bps - NIM_Base_Bps) AS NIM_Delta_Plus200_Bps,
-    NIM_Base_Bps - LAG(NIM_Base_Bps, 1) OVER (PARTITION BY BankID ORDER BY QuarterIndex) AS NIM_QoQ_Bps_Change,
-    NIM_Base_Bps - LAG(NIM_Base_Bps, 4) OVER (PARTITION BY BankID ORDER BY QuarterIndex) AS NIM_YoY_Bps_Change
-FROM with_ratios;
+
+SELECT * FROM final_metrics;
 
 -- =============================================================================
 -- Analytical View: Peer Group Rate-Shock & Deposit Beta Summary
