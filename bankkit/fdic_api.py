@@ -4,15 +4,25 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import time
-from typing import Any, Callable, Iterable
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable, Iterable, Sequence
 
 import httpx
 import numpy as np
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from bankkit.config import ASSET_CLASSES, RAW_DATA_DIR
+from bankkit.config import (
+    ASSET_CLASSES,
+    DEFAULT_FDIC_REPDTES,
+    FDIC_SNAPSHOT_PATH,
+    RAW_DATA_DIR,
+)
+
+logger = logging.getLogger(__name__)
 
 FDIC_FINANCIALS_URL = "https://banks.data.fdic.gov/api/financials"
 
@@ -211,6 +221,94 @@ class FDICBankFindClient:
         assert last_exc is not None  # pragma: no cover
         raise last_exc  # pragma: no cover
 
+    def fetch_multi_quarter_financials(
+        self,
+        repdtes: Sequence[str] = DEFAULT_FDIC_REPDTES,
+        min_asset_k: int = 500000,
+        limit: int = 80,
+    ) -> dict[str, list[FDICFinancialRecord]]:
+        """Fetch Call Report financials across multiple historical reporting dates (REPDTE)."""
+        results: dict[str, list[FDICFinancialRecord]] = {}
+        for repdte in repdtes:
+            clean_repdte = str(repdte).strip().replace("-", "")
+            filters = f"REPDTE:{clean_repdte} AND ASSET:[{int(min_asset_k)} TO *]"
+            results[clean_repdte] = self.fetch_financials(filters=filters, limit=limit)
+        return results
+
+
+def build_offline_fdic_mock_transport(seed: int = 42) -> httpx.MockTransport:
+    """Build deterministic offline MockTransport mirroring FDIC BankFind `/api/financials` schema."""
+    from bankkit.generator import load_or_generate_call_reports
+
+    fact, dim_bank, dim_quarter, dim_asset_class, _, _ = load_or_generate_call_reports(seed=seed)
+    quarter_repdte_map = {
+        int(row["QuarterID"]): (
+            f"{int(row['Year'])}{int(row['QuarterNum']) * 3:02d}"
+            f"{'31' if int(row['QuarterNum']) in (1, 4) else '30'}"
+        )
+        for _, row in dim_quarter.iterrows()
+    }
+    repdte_to_qid = {rep: qid for qid, rep in quarter_repdte_map.items()}
+    state_by_peer = {"West": "CA", "Northeast": "NY", "Midwest": "IL", "South": "TX"}
+    bkclass_map = {"National Bank": "N", "State Member": "SM", "State Nonmember": "NM"}
+
+    merged = fact.merge(dim_asset_class[["AssetClassID", "AssetClass", "BalanceSheetSide"]], on="AssetClassID")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        filters = request.url.params.get("filters", "")
+        limit = int(request.url.params.get("limit", "80"))
+        target_repdte = "20251231"
+        for token in filters.split():
+            if token.startswith("REPDTE:"):
+                target_repdte = token.split(":", 1)[1].strip()
+                break
+
+        qid = repdte_to_qid.get(target_repdte, int(dim_quarter["QuarterID"].max()))
+        q_num = qid % 100
+        ytd_factor = float(q_num) / 4.0
+        q_slice = merged[merged["QuarterID"] == qid]
+
+        rows_payload: list[dict[str, Any]] = []
+        for _, bank in dim_bank.head(limit).iterrows():
+            bid = int(bank["BankID"])
+            b_rows = q_slice[q_slice["BankID"] == bid].set_index("AssetClass")
+            comm_m = float(b_rows.loc["Commercial Loans", "AverageBalanceUSD_M"])
+            mort_m = float(b_rows.loc["Mortgage Loans", "AverageBalanceUSD_M"])
+            sec_m = float(b_rows.loc["Treasury Securities", "AverageBalanceUSD_M"])
+            casa_m = float(b_rows.loc["Retail CASA Deposits", "AverageBalanceUSD_M"])
+            whol_m = float(b_rows.loc["Wholesale Term Deposits", "AverageBalanceUSD_M"])
+            ea_m = comm_m + mort_m + sec_m
+            dep_m = casa_m + whol_m
+            intinc_ann_m = float(b_rows.loc[b_rows["BalanceSheetSide"] == "Asset", "AnnualizedInterestFlowUSD_M"].sum())
+            intexp_ann_m = float(
+                b_rows.loc[b_rows["BalanceSheetSide"] == "Liability", "AnnualizedInterestFlowUSD_M"].sum()
+            )
+            nimy_pct = ((intinc_ann_m - intexp_ann_m) / max(ea_m, 1.0)) * 100.0
+            rows_payload.append(
+                {
+                    "data": {
+                        "CERT": int(bank["FDICCertID"]),
+                        "REPDTE": target_repdte,
+                        "NAME": str(bank["BankName"]),
+                        "STALP": state_by_peer.get(str(bank["PeerGroup"]), "TX"),
+                        "BKCLASS": bkclass_map.get(str(bank["CharterType"]), "N"),
+                        "ASSET": round(ea_m / 0.90 * 1000.0, 2),
+                        "ERNAST": round(ea_m * 1000.0, 2),
+                        "LNCI": round(comm_m * 1000.0, 2),
+                        "LNRE": round(mort_m * 1000.0, 2),
+                        "SC": round(sec_m * 1000.0, 2),
+                        "DEP": round(dep_m * 1000.0, 2),
+                        "COREDEP": round(casa_m * 1000.0, 2),
+                        "INTINC": round(intinc_ann_m * ytd_factor * 1000.0, 2),
+                        "EINTEXP": round(intexp_ann_m * ytd_factor * 1000.0, 2),
+                        "NIMY": round(nimy_pct, 4),
+                    }
+                }
+            )
+        return httpx.Response(200, json={"meta": {"total": len(rows_payload)}, "data": rows_payload})
+
+    return httpx.MockTransport(handler)
+
 
 def _classify_asset_tier(earning_assets_m: float) -> str:
     if earning_assets_m < 1000.0:
@@ -332,6 +430,100 @@ def map_fdic_records_to_fact_call_reports(
     dim_bank = pd.DataFrame(list(bank_rows.values())).sort_values("BankID").reset_index(drop=True)
     fact_call_reports = pd.DataFrame(fact_rows)
     return fact_call_reports, dim_bank
+
+
+def persist_multi_quarter_snapshot(
+    records_by_repdte: dict[str, list[FDICFinancialRecord]],
+    output_path: Path = FDIC_SNAPSHOT_PATH,
+    source_mode: str = "live_fdic_api",
+) -> dict[str, Any]:
+    """Map multi-quarter FDIC Call Report records and persist structured JSON snapshot."""
+    all_records = [rec for recs in records_by_repdte.values() for rec in recs]
+    if not all_records:
+        raise ValueError("Cannot persist empty multi-quarter FDIC snapshot.")
+
+    fact_df, dim_bank = map_fdic_records_to_fact_call_reports(all_records)
+
+    quarter_summaries: list[dict[str, Any]] = []
+    for repdte in sorted(records_by_repdte.keys()):
+        recs = records_by_repdte[repdte]
+        if not recs:
+            continue
+        qid = repdte_to_quarter_id(repdte)
+        q_fact = fact_df[fact_df["QuarterID"] == qid]
+        ea_m = float(q_fact[q_fact["AssetClassID"].isin([1, 2, 3])]["AverageBalanceUSD_M"].sum())
+        dep_m = float(q_fact[q_fact["AssetClassID"].isin([4, 5])]["AverageBalanceUSD_M"].sum())
+        casa_m = float(q_fact[q_fact["AssetClassID"] == 4]["AverageBalanceUSD_M"].sum())
+        nii_m = float(q_fact["SignedAnnualNIIUSD_M"].sum())
+        quarter_summaries.append(
+            {
+                "repdte": repdte,
+                "quarter_id": qid,
+                "quarter_label": f"{qid // 100}-Q{qid % 100}",
+                "institution_count": len({r.cert for r in recs}),
+                "total_assets_usd_m": round(sum(r.asset_k for r in recs) / 1000.0, 2),
+                "total_earning_assets_usd_m": round(ea_m, 2),
+                "total_deposits_usd_m": round(dep_m, 2),
+                "core_casa_share_pct": round((casa_m / dep_m * 100.0) if dep_m > 0 else 0.0, 2),
+                "annualized_nii_usd_m": round(nii_m, 2),
+                "weighted_nim_bps": round((nii_m / ea_m * 10000.0) if ea_m > 0 else 0.0, 2),
+            }
+        )
+
+    snapshot_payload: dict[str, Any] = {
+        "schema_version": "1.0.0",
+        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "endpoint": FDIC_FINANCIALS_URL,
+        "source_mode": source_mode,
+        "quarters_requested": sorted(records_by_repdte.keys()),
+        "quarters_persisted": len(quarter_summaries),
+        "total_records": len(all_records),
+        "unique_institutions": int(len(dim_bank)),
+        "mapped_fact_rows": int(len(fact_df)),
+        "peer_group_breakdown": {
+            str(k): int(v) for k, v in dim_bank["PeerGroup"].value_counts().sort_index().items()
+        },
+        "funding_archetype_breakdown": {
+            str(k): int(v) for k, v in dim_bank["FundingArchetype"].value_counts().sort_index().items()
+        },
+        "quarter_summaries": quarter_summaries,
+    }
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(json.dumps(snapshot_payload, indent=2), encoding="utf-8")
+    return snapshot_payload
+
+
+def refresh_fdic_multi_quarter_snapshot(
+    repdtes: Sequence[str] = DEFAULT_FDIC_REPDTES,
+    limit: int = 80,
+    live: bool = False,
+    offline_fallback: bool = True,
+    output_path: Path = FDIC_SNAPSHOT_PATH,
+) -> dict[str, Any]:
+    """Fetch multi-quarter FDIC Call Reports (live or offline MockTransport fallback) and persist JSON."""
+    if live:
+        try:
+            client = FDICBankFindClient(timeout=10.0, max_retries=2)
+            records_by_repdte = client.fetch_multi_quarter_financials(repdtes=repdtes, limit=limit)
+            if any(len(v) > 0 for v in records_by_repdte.values()):
+                return persist_multi_quarter_snapshot(
+                    records_by_repdte,
+                    output_path=output_path,
+                    source_mode="live_fdic_api",
+                )
+        except Exception as exc:
+            if not offline_fallback:
+                raise
+            logger.warning("Live FDIC API unavailable (%s); using offline MockTransport fallback.", exc)
+
+    mock_client = FDICBankFindClient(transport=build_offline_fdic_mock_transport())
+    records_by_repdte = mock_client.fetch_multi_quarter_financials(repdtes=repdtes, limit=limit)
+    source_mode = "offline_mock_fallback" if live else "offline_mock_transport"
+    return persist_multi_quarter_snapshot(
+        records_by_repdte,
+        output_path=output_path,
+        source_mode=source_mode,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -1,17 +1,21 @@
 # Banking Treasury Liquidity, Net Interest Margin (NIM) & Rate-Shock Cockpit
 
 [![Python 3.11](https://img.shields.io/badge/Python-3.11-blue.svg)](https://www.python.org/downloads/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-Rate--Shock%20%26%20RLS-009688.svg)](api.py)
+[![FastAPI](https://img.shields.io/badge/FastAPI-Auth%20%26%20RLS%20v3.0-009688.svg)](api.py)
 [![Docker](https://img.shields.io/badge/Docker-python%3A3.11--slim-2496ED.svg)](Dockerfile)
-[![FDIC BankFind](https://img.shields.io/badge/FDIC%20BankFind-Live%20API%20Connector-0F2942.svg)](bankkit/fdic_api.py)
+[![FDIC BankFind](https://img.shields.io/badge/FDIC%20BankFind-Multi--Quarter%20API-0F2942.svg)](bankkit/fdic_api.py)
 [![PSI Drift](https://img.shields.io/badge/ALCO%20PSI%20Drift-0.1438%20Watch-D97706.svg)](bankkit/monitoring.py)
 [![ruff](https://img.shields.io/badge/Lint-ruff%200%20errors-46A349.svg)](pyproject.toml)
 [![sqlfluff](https://img.shields.io/badge/SQL-sqlfluff%20DuckDB%20clean-1D4ED8.svg)](.sqlfluff)
-[![Coverage](https://img.shields.io/badge/Coverage-94.93%25-brightgreen.svg)](tests/test_banking_alm.py)
+[![bandit](https://img.shields.io/badge/Security-bandit%200%20issues-16A34A.svg)](.github/workflows/ci.yml)
+[![ALCO Portal](https://img.shields.io/badge/GitHub%20Pages-Live%20ALCO%20Portal-14B8A6.svg)](https://pritampalit-official.github.io/banking-nim-alm-rls-cockpit/)
 
-A **Level 5 Production Asset-Liability Management (ALM)**, Net Interest Margin (NIM), Deposit-Beta rate-shock, ALCO Population Stability Index (PSI) drift monitoring, and Dynamic Row-Level Security (RLS) analytics platform modeled after FDIC Call Reports across **80 regional banks** and **16 quarters (`2022-Q1` to `2025-Q4`)**. Built with a **Python + DuckDB** Star Schema pipeline, **FDIC BankFind API** (`httpx` + Pydantic v2) connector, **FastAPI + Docker** microservice, **Power BI PL-300** artifacts (Power Query M, DAX Measures, Tabular Editor 2 Calculation Group, Dynamic `USERPRINCIPALNAME()` RLS), and an interactive **Streamlit** ALCO simulator.
+A **Level 10 Production Asset-Liability Management (ALM)**, Net Interest Margin (NIM), Basel III IRRBB Curve-Shock (NII & EVE), Deposit-Beta stress, ALCO Population Stability Index (PSI) drift monitoring, and Dynamic Row-Level Security (RLS) analytics platform modeled after FDIC Call Reports across **80 regional banks** and **16 quarters (`2022-Q1` to `2025-Q4`)**.
 
-> Architecture decisions and ALM/RLS trade-offs are documented in [`docs/ADR.md`](docs/ADR.md).
+- **Interactive GitHub Pages ALCO Portal:** https://pritampalit-official.github.io/banking-nim-alm-rls-cockpit/
+- **Architecture Decision Records:** [`docs/ADR.md`](docs/ADR.md)
+
+![Banking NIM ALM & Dynamic RLS Cockpit Walkthrough](images/demo.gif)
 
 ---
 
@@ -34,7 +38,20 @@ Measured directly from [`assets/readout_snapshot.json`](assets/readout_snapshot.
 
 ---
 
-## Star Schema Architecture (`1:*` Single-Direction)
+## Basel III IRRBB Curve-Shock Suite (NII & EVE, `2025-Q4`)
+
+Implemented in [`bankkit/alm_math.py`](bankkit/alm_math.py) (`compute_basel_curve_shock_summary`), exposed via `GET /scenarios/basel-iii` and Streamlit's **Basel III Curve Shocks (EVE & NII)** tab:
+
+| Basel III Scenario | 2Y / 5Y / 10Y Shock | Enterprise NIM Delta | Enterprise EVE Delta | Retail-CASA NIM / EVE | Wholesale-Heavy NIM / EVE |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **`+200 bps Parallel`** | `+200 / +200 / +200` | `+18.81 bps` | `-28.65%` (`-$13,461.80M`) | `+59.45 bps` / `-1.40%` | `-25.93 bps` / `-96.66%` |
+| **`-200 bps Parallel`** | `-200 / -200 / -200` | `-18.81 bps` | `+28.65%` (`+$13,461.80M`) | `-59.45 bps` / `+1.40%` | `+25.93 bps` / `+96.66%` |
+| **`2s10s Bear Flattener`** | `+250 / +150 / +50` | `-17.35 bps` | `-0.88%` (`-$412.28M`) | `+44.29 bps` / `+4.70%` | `-85.05 bps` / `-14.98%` |
+| **`2s10s Bull Steepener`** | `-250 / -150 / -50` | `+17.35 bps` | `+0.88%` (`+$412.28M`) | `-44.29 bps` / `-4.70%` | `+85.05 bps` / `+14.98%` |
+
+---
+
+## Star Schema Architecture (`1:*` Single-Direction) & Power BI TOM (`powerbi/model.bim`)
 
 ![FDIC Call Report & ALM Rate-Shock Star Schema](docs/star_schema_diagram.png)
 
@@ -45,6 +62,8 @@ Measured directly from [`assets/readout_snapshot.json`](assets/readout_snapshot.
 | `DimQuarter` | Calendar & Fed Funds Dimension | `16` | `QuarterID` (`1:*`), `QuarterLabel`, `QuarterIndex` (`1..16`), `FedFundsPct` |
 | `DimAssetClass` | Balance-Sheet & Beta Dimension | `5` | `AssetClassID` (`1:*`), `BalanceSheetSide`, `FDICSchedule`, `RepricingBeta` (`0.25` to `0.80`) |
 | `DimSecurityMap` | Dynamic RLS Bridge | `4` | `PeerGroup` (`1:*`), `TreasuryEmail`, `GroupCROEmail` (`cro@bank.in`) |
+
+- **Power BI Tabular Model JSON:** [`powerbi/model.bim`](powerbi/model.bim) (`compatibilityLevel: 1600`) provides the complete TOM schema, all `25` DAX measures synced with [`dax/alm_nim_rls.dax`](dax/alm_nim_rls.dax), the `"ALM Rate Shock & Trend"` Calculation Group synced with [`dax/calc_group_rate_shocks.csx`](dax/calc_group_rate_shocks.csx), and the `Treasury_Dynamic_RLS` security role.
 
 ---
 
@@ -69,163 +88,84 @@ Measured directly from [`assets/readout_snapshot.json`](assets/readout_snapshot.
 
 ---
 
-## ALCO Balance-Sheet & Deposit-Beta PSI Drift Monitor (`2025-Q4` vs `2024` Baseline)
+## Multi-Quarter Live FDIC BankFind Persistence (`bankkit/fdic_api.py` & `scripts/refresh_fdic.py`)
 
-Measured by [`bankkit/monitoring.py`](bankkit/monitoring.py) (`PSI < 0.10` Stable | `0.10 <= PSI < 0.25` Watch | `PSI >= 0.25` Drift):
+Fetches multi-quarter institutional Call Reports (`2024-Q4` through `2025-Q4`) from `https://banks.data.fdic.gov/api/financials` with `httpx` exponential retry backoff, Pydantic v2 validation, and deterministic offline `MockTransport` fallback (`data/export/fdic_multi_quarter_snapshot.json`):
 
-| Monitored ALM Driver | PSI (`2025-Q4` vs `2024`) | Status | Key Shift Driver |
-| :--- | :---: | :---: | :--- |
-| **Funding Archetype (Liability $ Share)** | `0.0000` | `Stable` | Negligible liability mix shift (`-0.10pp` Balanced, `+0.13pp` Wholesale-Heavy) |
-| **CASA Share (%) Buckets** | `0.1438` | `Watch` | Rate easing shifted `8.44%` of banks from `30%-50%` into `50%-65%` CASA |
-| **Blended Deposit Beta Buckets** | `0.0439` | `Stable` | Moderate shift from `0.50-0.60` (`-8.44pp`) into `<0.50` beta tiers |
-
-![ALCO Balance-Sheet & Deposit-Beta PSI Drift Monitor](images/alco_psi_drift_monitor.png)
-
----
-
-## Visual Analytics
-
-### 1. Quarterly NIM Trajectory vs Fed Funds (`2022-Q1` to `2025-Q4`)
-![Quarterly NIM Trajectory Across Regional Peer Groups](images/nim_trajectory_by_peer.png)
-
-### 2. `+100 Bps` & `+200 Bps` Rate-Shock NIM Sensitivity
-![Rate-Shock NIM Impact by Archetype and Peer Group](images/rate_shock_nim_impact.png)
-
-### 3. Bank-Level Blended Deposit Beta vs `+200 Bps` NIM Delta
-![Bank-Level Deposit Beta vs NIM Delta](images/deposit_beta_vs_nim_delta.png)
-
-### 4. Balance Sheet Asset & Funding Mix Across RLS Regional Domains
-![Balance Sheet Composition by Peer Group](images/balance_sheet_composition_rls.png)
-
----
-
-## FastAPI Rate-Shock & RLS Service (`api.py`) + Docker
-
-Start the REST microservice locally or inside a slim container (`python:3.11-slim`):
-
-| Method & Endpoint | Purpose | Example |
-| :--- | :--- | :--- |
-| `GET /health` | Readiness probe & warehouse counts | `curl http://localhost:8000/health` |
-| `GET /summary?quarter=2025-Q4&shock_bps=200` | Enterprise, Peer Group & Archetype NIM shock deltas | `curl "http://localhost:8000/summary?quarter=2025-Q4&shock_bps=200"` |
-| `GET /rls/{manager_email}?shock_bps=100` | Enforces `USERPRINCIPALNAME()` isolation (`404` on unknown email) | `curl "http://localhost:8000/rls/west.treasury@bank.in?shock_bps=100"` |
-| `POST /shock/simulate` | Custom CASA vs Wholesale deposit-beta & mix-shift what-if | `{"quarter":"2025-Q4","shock_bps":200,"casa_beta":0.45,"wholesale_beta":0.85,"casa_shift_pp":5.0}` |
+- **Live Snapshot Observed:** `5` quarters persisted (`20241231` to `20251231`), `400` total records, `84` unique FDIC institutions, `2,000` mapped `FactCallReports` rows (`$20,434,672.07M` total assets and `316.11 bps` weighted NIM in `2025-Q4`).
 
 ```powershell
-# Run FastAPI locally
-.\.venv\Scripts\uvicorn.exe api:app --host 0.0.0.0 --port 8000
+# Refresh 5-quarter historical FDIC snapshot (live API with offline MockTransport fallback)
+.\.venv\Scripts\python.exe scripts/refresh_fdic.py --live --offline-fallback
+```
 
-# Or build & run via Docker
+---
+
+## Hardened FastAPI Microservice (`api.py`) + Observability & Docker
+
+Structured JSON logging (`X-Request-ID`, `X-Process-Time-Ms`), HMAC-SHA256 bearer token auth, and container health/metrics probes:
+
+| Method & Endpoint | Purpose | Auth / Behavior |
+| :--- | :--- | :--- |
+| `GET /health` | Readiness probe & warehouse counts | Open |
+| `GET /metrics` | Request counts, avg latency, PSI status & FDIC snapshot telemetry | Open |
+| `POST /auth/token` | Issues HMAC-SHA256 bearer token bound to `DimSecurityMap` | `401` on unknown email |
+| `GET /rls/portfolio` | Protected `USERPRINCIPALNAME()` isolation | Requires `Authorization: Bearer ...` or `X-Manager-Email` (`401`/`403`) |
+| `GET /rls/{manager_email}` | Regional isolation view | `404` on unknown email |
+| `GET /scenarios/basel-iii` | Basel III `+200`/`-200`/Flattener/Steepener NII & EVE suite | Optional Bearer / `X-Manager-Email` / `manager_email` |
+| `GET /summary` | Enterprise, Peer Group & Archetype NIM shock deltas | Open |
+| `POST /shock/simulate` | Custom CASA vs Wholesale deposit-beta & mix-shift what-if | Optional `manager_email` RLS |
+
+```powershell
+# Run FastAPI locally or via Docker
+.\.venv\Scripts\uvicorn.exe api:app --host 0.0.0.0 --port 8000
 docker build -t banking-nim-alm-api .
 docker run -p 8000:8000 banking-nim-alm-api
 ```
 
 ---
 
-## Live Open Public FDIC BankFind Connector (`bankkit/fdic_api.py`)
+## Scale Benchmark (`scripts/benchmark_scale.py`)
 
-Fetches live institutional Call Report financials from `https://banks.data.fdic.gov/api/financials` with `httpx` exponential retry backoff, validates records with Pydantic v2, and maps them into `FactCallReports` & `DimBank`:
+Measured directly via `assets/benchmark_results.json` (ALM summary + 4 Basel III curve shocks + Dynamic RLS + DuckDB Star Schema materialization):
 
-```powershell
-# Fetch & map 40 live FDIC institutions (dry summary)
-.\.venv\Scripts\python.exe -m bankkit.fdic_api --live --limit 40
-
-# Persist mapped live FDIC CSV into data/raw/ for pipeline ingestion
-.\.venv\Scripts\python.exe -m bankkit.fdic_api --live --limit 80 --save
-```
+| Institutions | Quarters | `FactCallReports` Rows | Total Runtime (ms) | Throughput (rows/s) |
+| :---: | :---: | :---: | :---: | :---: |
+| `80` | `16` | `6,400` | `204.40 ms` | `31,311.1` |
+| `500` | `16` | `40,000` | `252.87 ms` | `158,184.2` |
+| `2,000` | `16` | `160,000` | `528.27 ms` | `302,874.2` |
 
 ---
 
-## Dynamic Row-Level Security (`USERPRINCIPALNAME()`) Verification
+## ALCO Balance-Sheet & Deposit-Beta PSI Drift Monitor (`2025-Q4` vs `2024` Baseline)
 
-Implemented in [`dax/alm_nim_rls.dax`](dax/alm_nim_rls.dax) under role `Treasury_Dynamic_RLS` on `DimSecurityMap` and mirrored in both `app.py` and `api.py`:
+![ALCO Balance-Sheet & Deposit-Beta PSI Drift Monitor](images/alco_psi_drift_monitor.png)
 
-```dax
-[TreasuryEmail] = USERPRINCIPALNAME() || [GroupCROEmail] = USERPRINCIPALNAME()
-```
+## Visual Analytics
 
-Verified isolation results (`assets/readout_snapshot.json`):
-
-| `USERPRINCIPALNAME()` | Visible Banks | Visible Peer Groups |
-| :--- | :---: | :--- |
-| `west.treasury@bank.in` | 20 | `West` |
-| `northeast.treasury@bank.in` | 20 | `Northeast` |
-| `midwest.treasury@bank.in` | 20 | `Midwest` |
-| `south.treasury@bank.in` | 20 | `South` |
-| `cro@bank.in` | 80 | `Midwest`, `Northeast`, `South`, `West` |
-| `unknown.user@bank.in` | 0 (`HTTP 404` in API) | None (Access Denied) |
-
----
-
-## Repository Structure
-
-```text
-banking-nim-alm-rls-cockpit/
-├── .github/workflows/ci.yml            # Scheduled (Mon 06:00 UTC) + push CI (ruff, sqlfluff, pipeline, pytest-cov)
-├── assets/readout_snapshot.json        # Deterministic 2025-Q4 metrics, RLS & PSI drift snapshot
-├── bankkit/
-│   ├── config.py                       # FDIC schedules, asset/deposit betas, RLS principals
-│   ├── generator.py                    # Raw CSV loader or deterministic 80-bank Call Report generator
-│   ├── fdic_api.py                     # Public FDIC BankFind API connector (httpx + Pydantic v2 + retry backoff)
-│   ├── alm_math.py                     # NII/NIM shock math, QoQ/YoY deltas, USERPRINCIPALNAME() filter
-│   ├── monitoring.py                   # ALCO PSI drift monitor & chart generator
-│   ├── warehouse.py                    # DuckDB warehouse & Power BI CSV exporter
-│   ├── charts.py                       # Star Schema diagram & 4 ALCO charts
-│   └── pipeline.py                     # End-to-end orchestrator
-├── dax/
-│   ├── alm_nim_rls.dax                 # Core NIM, Deposit Beta, Shock, QoQ/YoY & RLS DAX
-│   └── calc_group_rate_shocks.csx      # Tabular Editor 2 Calculation Group ("ALM Rate Shock & Trend")
-├── docs/
-│   ├── ADR.md                          # Architecture Decision Records (Star Schema, Beta, FDIC API, PSI, FastAPI)
-│   └── star_schema_diagram.png         # PL-300 1:* Star Schema architecture diagram
-├── images/                             # 5 ALCO executive & PSI governance charts
-├── powerbi/banking_nim_powerbi_spec.md # Power BI Desktop + Tabular Editor 2 build guide
-├── powerquery/etl_fdic_call_reports.m  # Power Query (M) ETL & wide-to-long unpivot helper
-├── sql/bank_alm_warehouse.sql          # DuckDB Star Schema DDL & analytical views (sqlfluff clean)
-├── tests/test_banking_alm.py           # 10 pytest unit & integration tests (94.93% coverage)
-├── api.py                              # FastAPI Rate-Shock & RLS microservice
-├── app.py                              # Interactive Streamlit ALCO, RLS & PSI Drift cockpit
-├── Dockerfile                          # Multi-stage python:3.11-slim container for uvicorn api:app
-├── pyproject.toml                      # ruff & pytest/coverage (>=85%) configuration
-├── .sqlfluff                           # sqlfluff DuckDB SQL lint rules
-└── requirements.txt
-```
+- **Quarterly NIM Trajectory vs Fed Funds:** [`images/nim_trajectory_by_peer.png`](images/nim_trajectory_by_peer.png)
+- **`+100 Bps` & `+200 Bps` Rate-Shock NIM Sensitivity:** [`images/rate_shock_nim_impact.png`](images/rate_shock_nim_impact.png)
+- **Bank-Level Blended Deposit Beta vs `+200 Bps` NIM Delta:** [`images/deposit_beta_vs_nim_delta.png`](images/deposit_beta_vs_nim_delta.png)
+- **Balance Sheet Asset & Funding Mix Across RLS Domains:** [`images/balance_sheet_composition_rls.png`](images/balance_sheet_composition_rls.png)
 
 ---
 
 ## Quickstart & Verification
 
 ```powershell
-# 1. Create Python 3.11 virtual environment & install dependencies
-py -3.11 -m venv .venv
-.\.venv\Scripts\pip.exe install -r requirements.txt
-
-# 2. Run the end-to-end FDIC Call Report ALM pipeline (exports CSVs to data/export/, builds charts & snapshot)
+# 1. Run end-to-end ALM pipeline, FDIC multi-quarter refresh, and scale benchmark
 .\.venv\Scripts\python.exe -m bankkit.pipeline
+.\.venv\Scripts\python.exe scripts/refresh_fdic.py --live --offline-fallback
+.\.venv\Scripts\python.exe scripts/benchmark_scale.py
 
-# 3. Lint Python & DuckDB SQL
+# 2. Lint Python, DuckDB SQL & security scan
 .\.venv\Scripts\ruff.exe check .
 .\.venv\Scripts\sqlfluff.exe lint sql/bank_alm_warehouse.sql
+.\.venv\Scripts\bandit.exe -r bankkit api.py app.py scripts -ll
 
-# 4. Run the automated pytest verification suite with coverage (>= 85% enforced)
+# 3. Run automated pytest suite with coverage (>= 85% enforced)
 .\.venv\Scripts\pytest.exe -v --cov=bankkit --cov-report=term-missing
 
-# 5. Launch the interactive Streamlit cockpit or FastAPI service
+# 4. Launch Streamlit ALCO cockpit
 .\.venv\Scripts\streamlit.exe run app.py
-.\.venv\Scripts\uvicorn.exe api:app --reload
-```
-
-### Automated Test Output
-
-```text
-10 passed in 9.45s | Total coverage: 94.93% (threshold: 85.0%)
-- test_star_schema_dimensions_and_referential_integrity PASSED
-- test_deposit_beta_constants_and_shock_formula PASSED
-- test_nim_compression_wholesale_vs_casa_expansion PASSED
-- test_dynamic_rls_userprincipalname_isolation PASSED
-- test_duckdb_warehouse_parity_with_python PASSED
-- test_pipeline_end_to_end_outputs PASSED
-- test_raw_csv_auto_ingestion PASSED
-- test_fdic_api_mocked_retry_and_fact_mapping PASSED
-- test_alco_psi_drift_monitor PASSED
-- test_fastapi_endpoints_and_rls PASSED
 ```

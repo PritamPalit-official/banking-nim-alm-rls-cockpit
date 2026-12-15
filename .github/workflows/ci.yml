@@ -1,4 +1,4 @@
-name: Python CI
+name: Level 10 Production CI & Pages
 
 on:
   push:
@@ -9,8 +9,17 @@ on:
     - cron: '0 6 * * 1'
   workflow_dispatch:
 
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
 jobs:
-  test:
+  lint-and-test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,7 +35,55 @@ jobs:
         run: ruff check .
       - name: Lint DuckDB SQL with sqlfluff
         run: sqlfluff lint sql/bank_alm_warehouse.sql
+      - name: Security scan with bandit
+        run: bandit -r bankkit api.py app.py scripts -ll
       - name: Run FDIC ALM Pipeline
         run: python -m bankkit.pipeline
-      - name: Run Banking ALM, FDIC API, FastAPI, PSI & RLS tests with coverage
+      - name: Refresh Multi-Quarter FDIC Snapshot (offline-safe fallback)
+        run: python scripts/refresh_fdic.py --offline-fallback
+      - name: Run Scale Benchmark
+        run: python scripts/benchmark_scale.py
+      - name: Run Banking ALM, FDIC API, FastAPI Auth/RLS, Basel III & Model BIM tests with coverage
         run: pytest -v --cov=bankkit --cov-report=term-missing
+
+  container-smoke:
+    needs: lint-and-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build FastAPI Docker container
+        run: docker build -t banking-nim-alm-api:ci .
+      - name: Run container and verify /health and /shock/simulate
+        run: |
+          docker run -d --name alm-api-smoke -p 8000:8000 banking-nim-alm-api:ci
+          trap 'docker logs alm-api-smoke || true; docker rm -f alm-api-smoke || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/health >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8000/health
+          curl -fsS http://127.0.0.1:8000/metrics
+          curl -fsS -X POST http://127.0.0.1:8000/shock/simulate \
+            -H "Content-Type: application/json" \
+            -d '{"quarter":"2025-Q4","shock_bps":200,"casa_beta":0.25,"wholesale_beta":0.75}'
+
+  deploy-pages:
+    needs: [lint-and-test, container-smoke]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

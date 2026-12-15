@@ -141,6 +141,255 @@
       ]
     }
   },
+  "basel_curve_shocks": {
+    "quarter": "2025-Q4",
+    "scenarios": [
+      {
+        "scenario": "+200 bps Parallel",
+        "short_bps": 200,
+        "mid_bps": 200,
+        "long_bps": 200,
+        "description": "Basel III IRRBB parallel up shock (+200 bps across 2Y/5Y/10Y)",
+        "bank_count": 80,
+        "enterprise": {
+          "earning_assets_usd_m": 466312.21,
+          "nii_base_m": 13868.51,
+          "nii_shocked_m": 14745.69,
+          "nii_delta_m": 877.18,
+          "nim_base_bps": 297.41,
+          "nim_shocked_bps": 316.22,
+          "nim_delta_bps": 18.81,
+          "eve_base_m": 46989.04,
+          "eve_delta_m": -13461.8,
+          "eve_delta_pct": -28.65
+        },
+        "archetypes": [
+          {
+            "funding_archetype": "Balanced Funding",
+            "bank_count": 27,
+            "nii_base_m": 5786.01,
+            "nii_shocked_m": 6225.58,
+            "nii_delta_m": 439.57,
+            "nim_base_bps": 307.64,
+            "nim_shocked_bps": 331.01,
+            "nim_delta_bps": 23.37,
+            "eve_base_m": 19243.88,
+            "eve_delta_m": -4801.92,
+            "eve_delta_pct": -24.95
+          },
+          {
+            "funding_archetype": "Retail-CASA Core",
+            "bank_count": 28,
+            "nii_base_m": 4959.42,
+            "nii_shocked_m": 5766.46,
+            "nii_delta_m": 807.05,
+            "nim_base_bps": 365.31,
+            "nim_shocked_bps": 424.76,
+            "nim_delta_bps": 59.45,
+            "eve_base_m": 19061.94,
+            "eve_delta_m": -266.95,
+            "eve_delta_pct": -1.4
+          },
+          {
+            "funding_archetype": "Wholesale-Heavy",
+            "bank_count": 25,
+            "nii_base_m": 3123.08,
+            "nii_shocked_m": 2753.65,
+            "nii_delta_m": -369.43,
+            "nim_base_bps": 219.2,
+            "nim_shocked_bps": 193.27,
+            "nim_delta_bps": -25.93,
+            "eve_base_m": 8683.22,
+            "eve_delta_m": -8392.94,
+            "eve_delta_pct": -96.66
+          }
+        ]
+      },
+      {
+        "scenario": "-200 bps Parallel",
+        "short_bps": -200,
+        "mid_bps": -200,
+        "long_bps": -200,
+        "description": "Basel III IRRBB parallel down shock (-200 bps across 2Y/5Y/10Y)",
+        "bank_count": 80,
+        "enterprise": {
+          "earning_assets_usd_m": 466312.21,
+          "nii_base_m": 13868.51,
+          "nii_shocked_m": 12991.31,
+          "nii_delta_m": -877.2,
+          "nim_base_bps": 297.41,
+          "nim_shocked_bps": 278.6,
+          "nim_delta_bps": -18.81,
+          "eve_base_m": 46989.04,
+          "eve_delta_m": 13461.8,
+          "eve_delta_pct": 28.65
+        },
+        "archetypes": [
+          {
+            "funding_archetype": "Balanced Funding",
+            "bank_count": 27,
+            "nii_base_m": 5786.01,
+            "nii_shocked_m": 5346.42,
+            "nii_delta_m": -439.6,
+            "nim_base_bps": 307.64,
+            "nim_shocked_bps": 284.27,
+            "nim_delta_bps": -23.37,
+            "eve_base_m": 19243.88,
+            "eve_delta_m": 4801.92,
+            "eve_delta_pct": 24.95
+          },
+          {
+            "funding_archetype": "Retail-CASA Core",
+            "bank_count": 28,
+            "nii_base_m": 4959.42,
+            "nii_shocked_m": 4152.37,
+            "nii_delta_m": -807.04,
+            "nim_base_bps": 365.31,
+            "nim_shocked_bps": 305.87,
+            "nim_delta_bps": -59.45,
+            "eve_base_m": 19061.94,
+            "eve_delta_m": 266.95,
+            "eve_delta_pct": 1.4
+          },
+          {
+            "funding_archetype": "Wholesale-Heavy",
+            "bank_count": 25,
+            "nii_base_m": 3123.08,
+            "nii_shocked_m": 3492.52,
+            "nii_delta_m": 369.44,
+            "nim_base_bps": 219.2,
+            "nim_shocked_bps": 245.13,
+            "nim_delta_bps": 25.93,
+            "eve_base_m": 8683.22,
+            "eve_delta_m": 8392.94,
+            "eve_delta_pct": 96.66
+          }
+        ]
+      },
+      {
+        "scenario": "2s10s Bear Flattener",
+        "short_bps": 250,
+        "mid_bps": 150,
+        "long_bps": 50,
+        "description": "Short-end tightening (+250 bps 2Y / +150 bps 5Y / +50 bps 10Y)",
+        "bank_count": 80,
+        "enterprise": {
+          "earning_assets_usd_m": 466312.21,
+          "nii_base_m": 13868.51,
+          "nii_shocked_m": 13059.51,
+          "nii_delta_m": -809.0,
+          "nim_base_bps": 297.41,
+          "nim_shocked_bps": 280.06,
+          "nim_delta_bps": -17.35,
+          "eve_base_m": 46989.04,
+          "eve_delta_m": -412.28,
+          "eve_delta_pct": -0.88
+        },
+        "archetypes": [
+          {
+            "funding_archetype": "Balanced Funding",
+            "bank_count": 27,
+            "nii_base_m": 5786.01,
+            "nii_shocked_m": 5587.61,
+            "nii_delta_m": -198.4,
+            "nim_base_bps": 307.64,
+            "nim_shocked_bps": 297.09,
+            "nim_delta_bps": -10.55,
+            "eve_base_m": 19243.88,
+            "eve_delta_m": -7.46,
+            "eve_delta_pct": -0.04
+          },
+          {
+            "funding_archetype": "Retail-CASA Core",
+            "bank_count": 28,
+            "nii_base_m": 4959.42,
+            "nii_shocked_m": 5560.65,
+            "nii_delta_m": 601.23,
+            "nim_base_bps": 365.31,
+            "nim_shocked_bps": 409.6,
+            "nim_delta_bps": 44.29,
+            "eve_base_m": 19061.94,
+            "eve_delta_m": 895.87,
+            "eve_delta_pct": 4.7
+          },
+          {
+            "funding_archetype": "Wholesale-Heavy",
+            "bank_count": 25,
+            "nii_base_m": 3123.08,
+            "nii_shocked_m": 1911.25,
+            "nii_delta_m": -1211.83,
+            "nim_base_bps": 219.2,
+            "nim_shocked_bps": 134.14,
+            "nim_delta_bps": -85.05,
+            "eve_base_m": 8683.22,
+            "eve_delta_m": -1300.68,
+            "eve_delta_pct": -14.98
+          }
+        ]
+      },
+      {
+        "scenario": "2s10s Bull Steepener",
+        "short_bps": -250,
+        "mid_bps": -150,
+        "long_bps": -50,
+        "description": "Front-end easing (-250 bps 2Y / -150 bps 5Y / -50 bps 10Y)",
+        "bank_count": 80,
+        "enterprise": {
+          "earning_assets_usd_m": 466312.21,
+          "nii_base_m": 13868.51,
+          "nii_shocked_m": 14677.49,
+          "nii_delta_m": 808.98,
+          "nim_base_bps": 297.41,
+          "nim_shocked_bps": 314.76,
+          "nim_delta_bps": 17.35,
+          "eve_base_m": 46989.04,
+          "eve_delta_m": 412.28,
+          "eve_delta_pct": 0.88
+        },
+        "archetypes": [
+          {
+            "funding_archetype": "Balanced Funding",
+            "bank_count": 27,
+            "nii_base_m": 5786.01,
+            "nii_shocked_m": 5984.39,
+            "nii_delta_m": 198.37,
+            "nim_base_bps": 307.64,
+            "nim_shocked_bps": 318.19,
+            "nim_delta_bps": 10.55,
+            "eve_base_m": 19243.88,
+            "eve_delta_m": 7.46,
+            "eve_delta_pct": 0.04
+          },
+          {
+            "funding_archetype": "Retail-CASA Core",
+            "bank_count": 28,
+            "nii_base_m": 4959.42,
+            "nii_shocked_m": 4358.19,
+            "nii_delta_m": -601.23,
+            "nim_base_bps": 365.31,
+            "nim_shocked_bps": 321.03,
+            "nim_delta_bps": -44.29,
+            "eve_base_m": 19061.94,
+            "eve_delta_m": -895.87,
+            "eve_delta_pct": -4.7
+          },
+          {
+            "funding_archetype": "Wholesale-Heavy",
+            "bank_count": 25,
+            "nii_base_m": 3123.08,
+            "nii_shocked_m": 4334.91,
+            "nii_delta_m": 1211.83,
+            "nim_base_bps": 219.2,
+            "nim_shocked_bps": 304.25,
+            "nim_delta_bps": 85.05,
+            "eve_base_m": 8683.22,
+            "eve_delta_m": 1300.68,
+            "eve_delta_pct": 14.98
+          }
+        ]
+      }
+    ]
+  },
   "alco_psi_drift": {
     "target_quarter": "2025-Q4",
     "baseline_period": "2024 (Q1-Q4 Baseline)",

@@ -16,6 +16,16 @@ IMAGES_DIR: Path = PROJECT_ROOT / "images"
 DOCS_DIR: Path = PROJECT_ROOT / "docs"
 ASSETS_DIR: Path = PROJECT_ROOT / "assets"
 SQL_PATH: Path = PROJECT_ROOT / "sql" / "bank_alm_warehouse.sql"
+FDIC_SNAPSHOT_PATH: Path = EXPORT_DIR / "fdic_multi_quarter_snapshot.json"
+BENCHMARK_PATH: Path = ASSETS_DIR / "benchmark_results.json"
+
+DEFAULT_FDIC_REPDTES: tuple[str, ...] = (
+    "20241231",
+    "20250331",
+    "20250630",
+    "20250930",
+    "20251231",
+)
 
 PEER_GROUPS: tuple[str, ...] = ("West", "Northeast", "Midwest", "South")
 

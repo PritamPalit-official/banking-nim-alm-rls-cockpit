@@ -1,0 +1,41 @@
+{
+  "generated_at_utc": "2026-12-15T02:29:27.294979+00:00",
+  "tiers": [
+    {
+      "banks": 80,
+      "quarters": 16,
+      "fact_rows": 6400,
+      "duckdb_view_rows": 1280,
+      "alm_summary_ms": 34.72,
+      "basel_curve_shocks_ms": 82.17,
+      "rls_filter_ms": 5.02,
+      "duckdb_warehouse_ms": 82.49,
+      "total_ms": 204.4,
+      "throughput_fact_rows_per_sec": 31311.1
+    },
+    {
+      "banks": 500,
+      "quarters": 16,
+      "fact_rows": 40000,
+      "duckdb_view_rows": 8000,
+      "alm_summary_ms": 53.33,
+      "basel_curve_shocks_ms": 111.03,
+      "rls_filter_ms": 3.42,
+      "duckdb_warehouse_ms": 85.1,
+      "total_ms": 252.87,
+      "throughput_fact_rows_per_sec": 158184.2
+    },
+    {
+      "banks": 2000,
+      "quarters": 16,
+      "fact_rows": 160000,
+      "duckdb_view_rows": 32000,
+      "alm_summary_ms": 143.51,
+      "basel_curve_shocks_ms": 256.03,
+      "rls_filter_ms": 7.48,
+      "duckdb_warehouse_ms": 121.25,
+      "total_ms": 528.27,
+      "throughput_fact_rows_per_sec": 302874.2
+    }
+  ]
+}

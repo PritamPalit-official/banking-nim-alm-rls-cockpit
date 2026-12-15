@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Banking Treasury NIM, Basel III ALM & Dynamic RLS Cockpit</title>
+  <style>
+    :root {
+      --bg: #070d1a;
+      --surface: #0f172a;
+      --card: #131f38;
+      --border: #233354;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --teal: #14b8a6;
+      --blue: #3b82f6;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: radial-gradient(circle at 15% 10%, #102042 0%, var(--bg) 55%);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    .container { max-width: 1260px; margin: 0 auto; padding: 24px 20px 64px; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 16px; padding-bottom: 22px; border-bottom: 1px solid var(--border); margin-bottom: 24px;
+    }
+    .eyebrow {
+      font-size: 12px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--teal);
+    }
+    h1 { font-size: clamp(1.5rem, 2.5vw, 2.15rem); font-weight: 800; margin-top: 4px; }
+    .subtitle { color: var(--muted); font-size: 0.94rem; margin-top: 4px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; }
+    .badge {
+      background: var(--card); border: 1px solid var(--border); color: var(--text);
+      padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      text-decoration: none; transition: border-color .2s;
+    }
+    .badge:hover { border-color: var(--teal); }
+    .badge.teal { border-color: rgba(20,184,166,0.45); color: #5eead4; }
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 24px;
+    }
+    .kpi {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px 18px; position: relative; overflow: hidden;
+    }
+    .kpi::before {
+      content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: var(--teal);
+    }
+    .kpi.blue::before { background: var(--blue); }
+    .kpi.amber::before { background: var(--amber); }
+    .kpi.red::before { background: var(--red); }
+    .kpi-label { font-size: 11.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 700; }
+    .kpi-val { font-size: 1.65rem; font-weight: 800; margin: 6px 0 4px; }
+    .kpi-sub { font-size: 12.5px; color: var(--teal); font-weight: 600; }
+    .kpi.amber .kpi-sub { color: var(--amber); }
+    .kpi.red .kpi-sub { color: var(--red); }
+    .tabs {
+      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; border-bottom: 1px solid var(--border); padding-bottom: 12px;
+    }
+    .tab-btn {
+      background: var(--surface); color: var(--muted); border: 1px solid var(--border);
+      padding: 9px 16px; border-radius: 8px; font-weight: 600; font-size: 13.5px; cursor: pointer;
+      transition: all .18s;
+    }
+    .tab-btn.active, .tab-btn:hover {
+      background: rgba(20,184,166,0.14); color: var(--text); border-color: var(--teal);
+    }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 18px; margin-bottom: 18px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px;
+    }
+    .card h2 { font-size: 1.08rem; font-weight: 700; margin-bottom: 6px; }
+    .card p.desc { font-size: 0.87rem; color: var(--muted); margin-bottom: 14px; }
+    .scenario-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .pill {
+      background: #0c1527; border: 1px solid var(--border); color: var(--muted);
+      padding: 7px 13px; border-radius: 8px; font-size: 12.8px; font-weight: 600; cursor: pointer;
+    }
+    .pill.active { background: var(--teal); color: #042f2e; border-color: var(--teal); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 10px 10px; border-bottom: 1px solid rgba(35,51,84,0.7); text-align: left; }
+    th { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .pos { color: #2dd4bf; font-weight: 700; }
+    .neg { color: #f87171; font-weight: 700; }
+    .warn { color: #fbbf24; font-weight: 700; }
+    .slider-row { margin-bottom: 14px; }
+    .slider-row label { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+    input[type="range"] { width: 100%; accent-color: var(--teal); }
+    select {
+      width: 100%; background: #0c1527; color: var(--text); border: 1px solid var(--border);
+      padding: 10px 12px; border-radius: 8px; font-size: 14px; margin-bottom: 14px;
+    }
+    pre {
+      background: #09101f; border: 1px solid var(--border); border-radius: 8px; padding: 14px;
+      overflow-x: auto; font-size: 12.3px; color: #cbd5e1; line-height: 1.5;
+    }
+    .gif-wrap { text-align: center; }
+    .gif-wrap img { max-width: 100%; border-radius: 10px; border: 1px solid var(--border); }
+    footer {
+      margin-top: 34px; padding-top: 18px; border-top: 1px solid var(--border);
+      color: var(--muted); font-size: 12.5px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px;
+    }
+    a { color: #5eead4; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <div class="eyebrow">Level 10 Production ALCO Platform</div>
+        <h1>Banking Treasury NIM, Basel III ALM &amp; Dynamic RLS Cockpit</h1>
+        <p class="subtitle">
+          80 FDIC Institutions &middot; 16 Quarters (2022-Q1 to 2025-Q4) &middot; Deposit Beta 0.25 CASA vs 0.75 Wholesale &middot; USERPRINCIPALNAME() RLS
+        </p>
+      </div>
+      <div class="badges">
+        <a class="badge teal" href="https://github.com/PritamPalit-official/banking-nim-alm-rls-cockpit" target="_blank">GitHub Repository</a>
+        <a class="badge" href="https://github.com/PritamPalit-official/banking-nim-alm-rls-cockpit/releases/tag/v1.0.0" target="_blank">Release v1.0.0</a>
+      </div>
+    </header>
+
+    <section class="kpi-grid">
+      <div class="kpi blue">
+        <div class="kpi-label">Earning Assets (2025-Q4)</div>
+        <div class="kpi-val">$466,312.21M</div>
+        <div class="kpi-sub">80 Banks &middot; 6,400 Fact Rows</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Base Annualized NII / NIM</div>
+        <div class="kpi-val">297.41 bps</div>
+        <div class="kpi-sub">$13,868.51M NII &middot; +18.81 bps @ +200</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Retail-CASA Core (+200 bps)</div>
+        <div class="kpi-val">+59.45 bps</div>
+        <div class="kpi-sub">28 Banks &middot; 71.87% CASA &middot; 0.3907 Beta</div>
+      </div>
+      <div class="kpi red">
+        <div class="kpi-label">Wholesale-Heavy (+200 bps)</div>
+        <div class="kpi-val">-25.93 bps</div>
+        <div class="kpi-sub">25 Banks &middot; 19.24% CASA &middot; 0.6538 Beta</div>
+      </div>
+      <div class="kpi amber">
+        <div class="kpi-label">ALCO PSI Drift (vs 2024)</div>
+        <div class="kpi-val">0.1438</div>
+        <div class="kpi-sub">Watch (&lt;0.25) &middot; 8.44pp CASA Shift</div>
+      </div>
+    </section>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" onclick="switchTab('basel', this)">Basel III NIM &amp; EVE Scenarios</button>
+      <button class="tab-btn" onclick="switchTab('rls', this)">DAX &amp; Dynamic RLS Simulator</button>
+      <button class="tab-btn" onclick="switchTab('fdic', this)">FDIC Telemetry &amp; PSI Drift</button>
+      <button class="tab-btn" onclick="switchTab('demo', this)">Cockpit Walkthrough &amp; Scale</button>
+    </nav>
+
+    <!-- TAB 1: BASEL III -->
+    <div id="tab-basel" class="panel active">
+      <div class="card" style="margin-bottom:18px;">
+        <h2>Basel III IRRBB Curve Shock Suite (2025-Q4)</h2>
+        <p class="desc">Select a yield-curve shock scenario to inspect Enterprise &amp; Funding-Archetype Net Interest Margin (NIM) and Economic Value of Equity (EVE) impacts.</p>
+        <div class="scenario-pills" id="scenario-pills"></div>
+        <div id="scenario-meta" class="desc" style="color:#cbd5e1;"></div>
+        <div class="grid-2">
+          <div>
+            <h3 style="font-size:0.95rem;margin-bottom:8px;">NIM Delta (bps) &amp; EVE Impact (% Equity)</h3>
+            <svg id="basel-svg" viewBox="0 0 540 250" width="100%" style="background:#0b1324;border-radius:10px;border:1px solid var(--border);"></svg>
+          </div>
+          <div>
+            <h3 style="font-size:0.95rem;margin-bottom:8px;">Archetype Breakdown</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>Funding Archetype</th>
+                  <th class="num">Banks</th>
+                  <th class="num">NIM Delta</th>
+                  <th class="num">NII Delta ($M)</th>
+                  <th class="num">EVE Delta (%)</th>
+                </tr>
+              </thead>
+              <tbody id="basel-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Interactive Deposit-Beta Stress Calculator (Parallel Shock)</h2>
+        <p class="desc">Adjust Retail CASA Beta, Wholesale Term Beta, and parallel shock magnitude to test enterprise NIM sensitivity relative to baseline (0.25 CASA / 0.75 Wholesale).</p>
+        <div class="grid-2">
+          <div>
+            <div class="slider-row">
+              <label><span>Parallel Rate Shock (bps)</span><span id="lbl-shock">+200 bps</span></label>
+              <input id="inp-shock" type="range" min="-300" max="300" step="25" value="200" oninput="recalcBeta()" />
+            </div>
+            <div class="slider-row">
+              <label><span>Retail CASA Repricing Beta</span><span id="lbl-casa">0.25</span></label>
+              <input id="inp-casa" type="range" min="0.05" max="0.80" step="0.05" value="0.25" oninput="recalcBeta()" />
+            </div>
+            <div class="slider-row">
+              <label><span>Wholesale Term Repricing Beta</span><span id="lbl-whol">0.75</span></label>
+              <input id="inp-whol" type="range" min="0.25" max="1.00" step="0.05" value="0.75" oninput="recalcBeta()" />
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;justify-content:center;gap:10px;background:#0b1324;padding:18px;border-radius:10px;border:1px solid var(--border);">
+            <div class="kpi-label">Simulated Enterprise Outcome (2025-Q4)</div>
+            <div style="font-size:1.45rem;font-weight:800;" id="sim-nim-out">316.22 bps (+18.81 bps)</div>
+            <div style="font-size:0.9rem;color:var(--muted);" id="sim-beta-out">Blended Deposit Beta: 0.5207 | Retail CASA Share: 45.77%</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: DAX & RLS -->
+    <div id="tab-rls" class="panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Dynamic RLS Simulator (<code>USERPRINCIPALNAME()</code>)</h2>
+          <p class="desc">Enforced identically across Power BI (<code>powerbi/model.bim</code>), Streamlit (<code>app.py</code>), and FastAPI (<code>POST /auth/token</code> &rarr; <code>GET /rls/portfolio</code>).</p>
+          <select id="rls-select" onchange="renderRLS()">
+            <option value="cro@bank.in">cro@bank.in (Group CRO - Enterprise)</option>
+            <option value="west.treasury@bank.in">west.treasury@bank.in (Regional Head - West)</option>
+            <option value="northeast.treasury@bank.in">northeast.treasury@bank.in (Regional Head - Northeast)</option>
+            <option value="midwest.treasury@bank.in">midwest.treasury@bank.in (Regional Head - Midwest)</option>
+            <option value="south.treasury@bank.in">south.treasury@bank.in (Regional Head - South)</option>
+            <option value="unknown.user@bank.in">unknown.user@bank.in (Unmapped External Principal)</option>
+          </select>
+          <div id="rls-output" style="background:#0b1324;border:1px solid var(--border);border-radius:10px;padding:16px;"></div>
+        </div>
+        <div class="card">
+          <h2>Power BI TOM &amp; DAX Governance (<code>powerbi/model.bim</code>)</h2>
+          <p class="desc">Verified Tabular Object Model JSON synced with <code>dax/alm_nim_rls.dax</code> and <code>dax/calc_group_rate_shocks.csx</code>.</p>
+          <pre>// Role: Treasury_Dynamic_RLS on DimSecurityMap (1:* -> FactCallReports)
+[TreasuryEmail] = USERPRINCIPALNAME() || [GroupCROEmail] = USERPRINCIPALNAME()
+
+// Deposit-Beta +200 Bps Shock Measure
+NII +200 Bps Shock ($M) =
+SUMX(
+    FactCallReports,
+    VAR _bal = FactCallReports[AverageBalanceUSD_M]
+    VAR _shockedRate = MAX(0, FactCallReports[BaseRatePct] + FactCallReports[RepricingBeta] * 2.00)
+    VAR _side = RELATED(DimAssetClass[BalanceSheetSide])
+    RETURN
+        IF(_side = "Asset", 1, -1) * _bal * (_shockedRate / 100)
+)</pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: FDIC & PSI -->
+    <div id="tab-fdic" class="panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Multi-Quarter Live FDIC BankFind Persistence</h2>
+          <p class="desc">Fetched from <code>https://banks.data.fdic.gov/api/financials</code> into <code>data/export/fdic_multi_quarter_snapshot.json</code> (400 records, 84 unique FDIC institutions).</p>
+          <table>
+            <thead>
+              <tr>
+                <th>Quarter</th>
+                <th class="num">Banks</th>
+                <th class="num">Assets ($T)</th>
+                <th class="num">Core CASA %</th>
+                <th class="num">Weighted NIM</th>
+              </tr>
+            </thead>
+            <tbody id="fdic-body"></tbody>
+          </table>
+        </div>
+        <div class="card">
+          <h2>ALCO Population Stability Index (PSI) Trajectory</h2>
+          <p class="desc">Quarter-over-Quarter drift vs 2024 baseline. Stable (&lt;0.10) | Watch (0.10&ndash;0.25) | Drift (&ge;0.25).</p>
+          <svg id="psi-svg" viewBox="0 0 540 245" width="100%" style="background:#0b1324;border-radius:10px;border:1px solid var(--border);"></svg>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 4: DEMO & BENCHMARK -->
+    <div id="tab-demo" class="panel">
+      <div class="grid-2">
+        <div class="card gif-wrap">
+          <h2 style="text-align:left;">Animated Cockpit Walkthrough</h2>
+          <p class="desc" style="text-align:left;">Generated from verified pipeline telemetry (<code>images/demo.gif</code>).</p>
+          <img src="images/demo.gif" alt="Banking NIM ALM RLS Cockpit Demo" />
+        </div>
+        <div class="card">
+          <h2>Vectorized Scale Benchmark (<code>scripts/benchmark_scale.py</code>)</h2>
+          <p class="desc">End-to-end ALM summary + 4 Basel III curve shocks + Dynamic RLS + DuckDB Star Schema materialization.</p>
+          <table>
+            <thead>
+              <tr>
+                <th>Banks</th>
+                <th class="num">Fact Rows</th>
+                <th class="num">Total (ms)</th>
+                <th class="num">Throughput (rows/s)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>80</td><td class="num">6,400</td><td class="num">204.40</td><td class="num pos">31,311</td></tr>
+              <tr><td>500</td><td class="num">40,000</td><td class="num">252.87</td><td class="num pos">158,184</td></tr>
+              <tr><td>2,000</td><td class="num">160,000</td><td class="num">528.27</td><td class="num pos">302,874</td></tr>
+            </tbody>
+          </table>
+          <div style="margin-top:16px;">
+            <h3 style="font-size:0.95rem;margin-bottom:6px;">FastAPI Production Endpoints</h3>
+            <pre>POST /auth/token           -> HMAC-SHA256 Bearer Token
+GET  /rls/portfolio        -> Protected RLS (Bearer / X-Manager-Email)
+GET  /scenarios/basel-iii  -> +200/-200/Bear Flattener/Bull Steepener
+GET  /metrics              -> Latency, Request Counts, PSI &amp; FDIC Telemetry
+POST /shock/simulate       -> Custom CASA/Wholesale Beta What-If</pre>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      <span>Banking Treasury NIM, ALM &amp; Dynamic RLS Cockpit &middot; Python + DuckDB + FastAPI + Power BI TOM</span>
+      <span>Verified Deterministic Seed 42 &amp; Live FDIC BankFind API Connector</span>
+    </footer>
+  </div>
+
+  <script>
+    const BASEL_SCENARIOS = [
+      {
+        scenario: "+200 bps Parallel",
+        short_bps: 200, mid_bps: 200, long_bps: 200,
+        description: "Basel III IRRBB parallel up shock (+200 bps across 2Y/5Y/10Y)",
+        enterprise: { nim_delta_bps: 18.81, nii_delta_m: 877.18, eve_delta_pct: -28.65, eve_delta_m: -13461.8 },
+        archetypes: [
+          { name: "Retail-CASA Core", banks: 28, nim_delta: 59.45, nii_delta: 807.05, eve_pct: -1.40 },
+          { name: "Balanced Funding", banks: 27, nim_delta: 23.37, nii_delta: 439.57, eve_pct: -24.95 },
+          { name: "Wholesale-Heavy", banks: 25, nim_delta: -25.93, nii_delta: -369.43, eve_pct: -96.66 }
+        ]
+      },
+      {
+        scenario: "-200 bps Parallel",
+        short_bps: -200, mid_bps: -200, long_bps: -200,
+        description: "Basel III IRRBB parallel down shock (-200 bps across 2Y/5Y/10Y)",
+        enterprise: { nim_delta_bps: -18.81, nii_delta_m: -877.20, eve_delta_pct: 28.65, eve_delta_m: 13461.8 },
+        archetypes: [
+          { name: "Retail-CASA Core", banks: 28, nim_delta: -59.45, nii_delta: -807.04, eve_pct: 1.40 },
+          { name: "Balanced Funding", banks: 27, nim_delta: -23.37, nii_delta: -439.60, eve_pct: 24.95 },
+          { name: "Wholesale-Heavy", banks: 25, nim_delta: 25.93, nii_delta: 369.44, eve_pct: 96.66 }
+        ]
+      },
+      {
+        scenario: "2s10s Bear Flattener",
+        short_bps: 250, mid_bps: 150, long_bps: 50,
+        description: "Short-end tightening (+250 bps 2Y / +150 bps 5Y / +50 bps 10Y)",
+        enterprise: { nim_delta_bps: -17.35, nii_delta_m: -809.00, eve_delta_pct: -0.88, eve_delta_m: -412.28 },
+        archetypes: [
+          { name: "Retail-CASA Core", banks: 28, nim_delta: 44.29, nii_delta: 601.23, eve_pct: 4.70 },
+          { name: "Balanced Funding", banks: 27, nim_delta: -10.55, nii_delta: -198.40, eve_pct: -0.04 },
+          { name: "Wholesale-Heavy", banks: 25, nim_delta: -85.05, nii_delta: -1211.83, eve_pct: -14.98 }
+        ]
+      },
+      {
+        scenario: "2s10s Bull Steepener",
+        short_bps: -250, mid_bps: -150, long_bps: -50,
+        description: "Front-end easing (-250 bps 2Y / -150 bps 5Y / -50 bps 10Y)",
+        enterprise: { nim_delta_bps: 17.35, nii_delta_m: 808.98, eve_delta_pct: 0.88, eve_delta_m: 412.28 },
+        archetypes: [
+          { name: "Retail-CASA Core", banks: 28, nim_delta: -44.29, nii_delta: -601.23, eve_pct: -4.70 },
+          { name: "Balanced Funding", banks: 27, nim_delta: 10.55, nii_delta: 198.37, eve_pct: 0.04 },
+          { name: "Wholesale-Heavy", banks: 25, nim_delta: 85.05, nii_delta: 1211.83, eve_pct: 14.98 }
+        ]
+      }
+    ];
+
+    const RLS_DATA = {
+      "cro@bank.in": { peers: ["Midwest", "Northeast", "South", "West"], banks: 80, base: 297.41, shock200: 316.22, delta: 18.81, status: "HTTP 200 OK (Bearer HMAC)" },
+      "west.treasury@bank.in": { peers: ["West"], banks: 20, base: 320.94, shock200: 351.19, delta: 30.25, status: "HTTP 200 OK (Bearer HMAC)" },
+      "northeast.treasury@bank.in": { peers: ["Northeast"], banks: 20, base: 274.33, shock200: 273.88, delta: -0.45, status: "HTTP 200 OK (Bearer HMAC)" },
+      "midwest.treasury@bank.in": { peers: ["Midwest"], banks: 20, base: 310.98, shock200: 337.49, delta: 26.51, status: "HTTP 200 OK (Bearer HMAC)" },
+      "south.treasury@bank.in": { peers: ["South"], banks: 20, base: 287.05, shock200: 305.91, delta: 18.86, status: "HTTP 200 OK (Bearer HMAC)" },
+      "unknown.user@bank.in": { peers: [], banks: 0, base: 0, shock200: 0, delta: 0, status: "HTTP 401 / 403 / 404 Access Denied" }
+    };
+
+    const FDIC_QUARTERS = [
+      { q: "2024-Q4", banks: 80, assets_t: "19.31", casa: "80.59%", nim: "327.01 bps" },
+      { q: "2025-Q1", banks: 80, assets_t: "19.73", casa: "80.43%", nim: "316.55 bps" },
+      { q: "2025-Q2", banks: 80, assets_t: "20.21", casa: "80.11%", nim: "311.02 bps" },
+      { q: "2025-Q3", banks: 80, assets_t: "20.32", casa: "80.19%", nim: "314.24 bps" },
+      { q: "2025-Q4", banks: 80, assets_t: "20.43", casa: "80.42%", nim: "316.11 bps" }
+    ];
+
+    const PSI_TRAJ = [
+      { q: "2024-Q1", casa: 0.0004, beta: 0.0007 },
+      { q: "2024-Q2", casa: 0.0004, beta: 0.0007 },
+      { q: "2024-Q3", casa: 0.0004, beta: 0.0003 },
+      { q: "2024-Q4", casa: 0.0030, beta: 0.0018 },
+      { q: "2025-Q1", casa: 0.0537, beta: 0.0134 },
+      { q: "2025-Q2", casa: 0.0537, beta: 0.0134 },
+      { q: "2025-Q3", casa: 0.0800, beta: 0.0225 },
+      { q: "2025-Q4", casa: 0.1438, beta: 0.0439 }
+    ];
+
+    let activeScenarioIdx = 0;
+
+    function switchTab(id, btn) {
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('tab-' + id).classList.add('active');
+      btn.classList.add('active');
+    }
+
+    function renderScenarioPills() {
+      const container = document.getElementById('scenario-pills');
+      container.innerHTML = BASEL_SCENARIOS.map((s, idx) =>
+        `<button class="pill ${idx === activeScenarioIdx ? 'active' : ''}" onclick="selectScenario(${idx})">${s.scenario}</button>`
+      ).join('');
+    }
+
+    function selectScenario(idx) {
+      activeScenarioIdx = idx;
+      renderScenarioPills();
+      renderBasel();
+    }
+
+    function renderBasel() {
+      const sc = BASEL_SCENARIOS[activeScenarioIdx];
+      const ent = sc.enterprise;
+      document.getElementById('scenario-meta').innerHTML =
+        `<strong>${sc.scenario}</strong> (${sc.short_bps >= 0 ? '+' : ''}${sc.short_bps} / ${sc.mid_bps >= 0 ? '+' : ''}${sc.mid_bps} / ${sc.long_bps >= 0 ? '+' : ''}${sc.long_bps} bps) &mdash; ${sc.description} &middot; Enterprise NIM Delta: <span class="${ent.nim_delta_bps >= 0 ? 'pos' : 'neg'}">${ent.nim_delta_bps >= 0 ? '+' : ''}${ent.nim_delta_bps.toFixed(2)} bps</span> | EVE Delta: <span class="${ent.eve_delta_pct >= 0 ? 'pos' : 'neg'}">${ent.eve_delta_pct >= 0 ? '+' : ''}${ent.eve_delta_pct.toFixed(2)}%</span>`;
+
+      document.getElementById('basel-table-body').innerHTML = sc.archetypes.map(a => `
+        <tr>
+          <td><strong>${a.name}</strong></td>
+          <td class="num">${a.banks}</td>
+          <td class="num ${a.nim_delta >= 0 ? 'pos' : 'neg'}">${a.nim_delta >= 0 ? '+' : ''}${a.nim_delta.toFixed(2)} bps</td>
+          <td class="num ${a.nii_delta >= 0 ? 'pos' : 'neg'}">${a.nii_delta >= 0 ? '+' : ''}${a.nii_delta.toFixed(2)}</td>
+          <td class="num ${a.eve_pct >= 0 ? 'pos' : 'neg'}">${a.eve_pct >= 0 ? '+' : ''}${a.eve_pct.toFixed(2)}%</td>
+        </tr>
+      `).join('');
+
+      const svg = document.getElementById('basel-svg');
+      const midY = 125;
+      let bars = `<line x1="35" y1="${midY}" x2="520" y2="${midY}" stroke="#475569" stroke-width="1.2"/>`;
+      sc.archetypes.forEach((a, i) => {
+        const cx = 115 + i * 155;
+        const hNim = Math.min(88, Math.abs(a.nim_delta) * 0.95);
+        const yNim = a.nim_delta >= 0 ? midY - hNim : midY;
+        const cNim = a.nim_delta >= 0 ? "#14b8a6" : "#ef4444";
+
+        const hEve = Math.min(88, Math.abs(a.eve_pct) * 0.88);
+        const yEve = a.eve_pct >= 0 ? midY - hEve : midY;
+        const cEve = a.eve_pct >= 0 ? "#3b82f6" : "#f59e0b";
+
+        bars += `<rect x="${cx - 34}" y="${yNim}" width="28" height="${Math.max(3, hNim)}" rx="3" fill="${cNim}"/>`;
+        bars += `<text x="${cx - 20}" y="${a.nim_delta >= 0 ? yNim - 6 : yNim + hNim + 12}" text-anchor="middle" fill="#e2e8f0" font-size="10.5" font-weight="700">${a.nim_delta >= 0 ? '+' : ''}${a.nim_delta.toFixed(1)}</text>`;
+        bars += `<rect x="${cx + 4}" y="${yEve}" width="28" height="${Math.max(3, hEve)}" rx="3" fill="${cEve}"/>`;
+        bars += `<text x="${cx + 18}" y="${a.eve_pct >= 0 ? yEve - 6 : yEve + hEve + 12}" text-anchor="middle" fill="#cbd5e1" font-size="10.5" font-weight="700">${a.eve_pct >= 0 ? '+' : ''}${a.eve_pct.toFixed(1)}%</text>`;
+        bars += `<text x="${cx}" y="236" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="600">${a.name.replace(' Funding','')}</text>`;
+      });
+      bars += `<text x="45" y="20" fill="#14b8a6" font-size="11" font-weight="700">&#9632; NIM Delta (bps)</text>`;
+      bars += `<text x="175" y="20" fill="#3b82f6" font-size="11" font-weight="700">&#9632; EVE Delta (% Equity)</text>`;
+      svg.innerHTML = bars;
+    }
+
+    function recalcBeta() {
+      const shock = parseFloat(document.getElementById('inp-shock').value);
+      const bCasa = parseFloat(document.getElementById('inp-casa').value);
+      const bWhol = parseFloat(document.getElementById('inp-whol').value);
+      document.getElementById('lbl-shock').textContent = `${shock >= 0 ? '+' : ''}${shock} bps`;
+      document.getElementById('lbl-casa').textContent = bCasa.toFixed(2);
+      document.getElementById('lbl-whol').textContent = bWhol.toFixed(2);
+
+      // Exact 2025-Q4 enterprise weights: EA=$466,312.21M, Liab=$419,323.17M, CASA share=45.86%, Asset beta=0.5625
+      const casaShare = 0.4586;
+      const liabRatio = 419323.17 / 466312.21;
+      const blendedDepBeta = casaShare * bCasa + (1 - casaShare) * bWhol;
+      const assetBeta = 0.5625;
+      const nimDelta = (assetBeta - liabRatio * blendedDepBeta) * shock;
+      const nimShocked = 297.41 + nimDelta;
+
+      document.getElementById('sim-nim-out').innerHTML =
+        `${nimShocked.toFixed(2)} bps <span class="${nimDelta >= 0 ? 'pos' : 'neg'}">(${nimDelta >= 0 ? '+' : ''}${nimDelta.toFixed(2)} bps)</span>`;
+      document.getElementById('sim-beta-out').textContent =
+        `Blended Deposit Beta: ${blendedDepBeta.toFixed(4)} | Retail CASA Share: ${(casaShare * 100).toFixed(2)}%`;
+    }
+
+    function renderRLS() {
+      const upn = document.getElementById('rls-select').value;
+      const info = RLS_DATA[upn];
+      const allowed = info.banks > 0;
+      document.getElementById('rls-output').innerHTML = `
+        <div style="font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700;">Active Principal Context</div>
+        <div style="font-size:1.15rem;font-weight:800;margin:4px 0 8px;color:${allowed ? '#2dd4bf' : '#f87171'};">${upn} &mdash; ${info.status}</div>
+        <div style="font-size:13.5px;margin-bottom:6px;"><strong>Visible Peer Groups:</strong> ${allowed ? info.peers.join(', ') : 'None (0 rows returned)'}</div>
+        <div style="font-size:13.5px;margin-bottom:6px;"><strong>Visible Banks:</strong> ${info.banks} of 80</div>
+        ${allowed ? `<div style="font-size:13.5px;"><strong>Scoped NIM (+200 bps):</strong> ${info.base.toFixed(2)} bps &rarr; ${info.shock200.toFixed(2)} bps (<span class="${info.delta >= 0 ? 'pos' : 'neg'}">${info.delta >= 0 ? '+' : ''}${info.delta.toFixed(2)} bps</span>)</div>` : ''}
+      `;
+    }
+
+    function renderFDICAndPSI() {
+      document.getElementById('fdic-body').innerHTML = FDIC_QUARTERS.map(r => `
+        <tr>
+          <td><strong>${r.q}</strong></td>
+          <td class="num">${r.banks}</td>
+          <td class="num">$${r.assets_t}T</td>
+          <td class="num">${r.casa}</td>
+          <td class="num pos">${r.nim}</td>
+        </tr>
+      `).join('');
+
+      const svg = document.getElementById('psi-svg');
+      const w = 500, h = 185, x0 = 42, y0 = 200;
+      const maxY = 0.26;
+      const yPos = v => y0 - (v / maxY) * h;
+      let content = `
+        <rect x="${x0}" y="${yPos(0.10)}" width="470" height="${y0 - yPos(0.10)}" fill="rgba(20,184,166,0.10)"/>
+        <rect x="${x0}" y="${yPos(0.25)}" width="470" height="${yPos(0.10) - yPos(0.25)}" fill="rgba(245,158,11,0.10)"/>
+        <line x1="${x0}" y1="${yPos(0.10)}" x2="512" y2="${yPos(0.10)}" stroke="#f59e0b" stroke-dasharray="4 3" stroke-width="1"/>
+        <line x1="${x0}" y1="${yPos(0.25)}" x2="512" y2="${yPos(0.25)}" stroke="#ef4444" stroke-width="1"/>
+        <text x="48" y="${yPos(0.10) - 4}" fill="#fbbf24" font-size="10">Watch (0.10)</text>
+        <text x="48" y="${yPos(0.25) - 4}" fill="#f87171" font-size="10">Drift (0.25)</text>
+      `;
+      const ptsCasa = PSI_TRAJ.map((d, i) => `${x0 + i * 64},${yPos(d.casa)}`).join(' ');
+      const ptsBeta = PSI_TRAJ.map((d, i) => `${x0 + i * 64},${yPos(d.beta)}`).join(' ');
+      content += `<polyline fill="none" stroke="#3b82f6" stroke-width="2.5" points="${ptsCasa}"/>`;
+      content += `<polyline fill="none" stroke="#ef4444" stroke-width="2.5" points="${ptsBeta}"/>`;
+      PSI_TRAJ.forEach((d, i) => {
+        const cx = x0 + i * 64;
+        content += `<circle cx="${cx}" cy="${yPos(d.casa)}" r="3.5" fill="#3b82f6"/>`;
+        content += `<circle cx="${cx}" cy="${yPos(d.beta)}" r="3.5" fill="#ef4444"/>`;
+        content += `<text x="${cx}" y="224" text-anchor="middle" fill="#94a3b8" font-size="9.5">${d.q}</text>`;
+      });
+      content += `<text x="340" y="20" fill="#3b82f6" font-size="10.5" font-weight="700">&#9679; CASA PSI (0.1438)</text>`;
+      content += `<text x="340" y="34" fill="#ef4444" font-size="10.5" font-weight="700">&#9679; Beta PSI (0.0439)</text>`;
+      svg.innerHTML = content;
+    }
+
+    renderScenarioPills();
+    renderBasel();
+    recalcBeta();
+    renderRLS();
+    renderFDICAndPSI();
+  </script>
+</body>
+</html>

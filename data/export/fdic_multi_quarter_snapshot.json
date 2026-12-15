@@ -1,0 +1,90 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at_utc": "2026-12-15T02:27:50.836087+00:00",
+  "endpoint": "https://banks.data.fdic.gov/api/financials",
+  "source_mode": "live_fdic_api",
+  "quarters_requested": [
+    "20241231",
+    "20250331",
+    "20250630",
+    "20250930",
+    "20251231"
+  ],
+  "quarters_persisted": 5,
+  "total_records": 400,
+  "unique_institutions": 84,
+  "mapped_fact_rows": 2000,
+  "peer_group_breakdown": {
+    "Midwest": 15,
+    "Northeast": 23,
+    "South": 29,
+    "West": 17
+  },
+  "funding_archetype_breakdown": {
+    "Balanced Funding": 6,
+    "Retail-CASA Core": 77,
+    "Wholesale-Heavy": 1
+  },
+  "quarter_summaries": [
+    {
+      "repdte": "20241231",
+      "quarter_id": 202404,
+      "quarter_label": "2024-Q4",
+      "institution_count": 80,
+      "total_assets_usd_m": 19313952.7,
+      "total_earning_assets_usd_m": 17413660.03,
+      "total_deposits_usd_m": 15169057.06,
+      "core_casa_share_pct": 80.59,
+      "annualized_nii_usd_m": 569447.24,
+      "weighted_nim_bps": 327.01
+    },
+    {
+      "repdte": "20250331",
+      "quarter_id": 202501,
+      "quarter_label": "2025-Q1",
+      "institution_count": 80,
+      "total_assets_usd_m": 19729370.17,
+      "total_earning_assets_usd_m": 17780866.49,
+      "total_deposits_usd_m": 15405919.03,
+      "core_casa_share_pct": 80.43,
+      "annualized_nii_usd_m": 562847.0,
+      "weighted_nim_bps": 316.55
+    },
+    {
+      "repdte": "20250630",
+      "quarter_id": 202502,
+      "quarter_label": "2025-Q2",
+      "institution_count": 80,
+      "total_assets_usd_m": 20213030.93,
+      "total_earning_assets_usd_m": 18191531.59,
+      "total_deposits_usd_m": 15650357.53,
+      "core_casa_share_pct": 80.11,
+      "annualized_nii_usd_m": 565783.93,
+      "weighted_nim_bps": 311.02
+    },
+    {
+      "repdte": "20250930",
+      "quarter_id": 202503,
+      "quarter_label": "2025-Q3",
+      "institution_count": 80,
+      "total_assets_usd_m": 20315468.77,
+      "total_earning_assets_usd_m": 18308868.07,
+      "total_deposits_usd_m": 15704844.89,
+      "core_casa_share_pct": 80.19,
+      "annualized_nii_usd_m": 575337.77,
+      "weighted_nim_bps": 314.24
+    },
+    {
+      "repdte": "20251231",
+      "quarter_id": 202504,
+      "quarter_label": "2025-Q4",
+      "institution_count": 80,
+      "total_assets_usd_m": 20434672.07,
+      "total_earning_assets_usd_m": 18448822.9,
+      "total_deposits_usd_m": 16008246.16,
+      "core_casa_share_pct": 80.42,
+      "annualized_nii_usd_m": 583185.5,
+      "weighted_nim_bps": 316.11
+    }
+  ]
+}

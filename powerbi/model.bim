@@ -1,0 +1,438 @@
+{
+  "name": "Banking_NIM_ALM_RLS_Cockpit",
+  "compatibilityLevel": 1600,
+  "model": {
+    "culture": "en-US",
+    "defaultPowerBIDataSourceVersion": "powerBI_V3",
+    "discourageImplicitMeasures": true,
+    "sourceQueryCulture": "en-US",
+    "dataAccessOptions": {
+      "legacyRedirects": true,
+      "returnErrorValuesAsNull": true
+    },
+    "expressions": [
+      {
+        "name": "pExportFolder",
+        "kind": "m",
+        "expression": "\"data\\\\export\" meta [IsParameterQuery=true, Type=\"Text\", IsParameterQueryRequired=true]"
+      }
+    ],
+    "tables": [
+      {
+        "name": "FactCallReports",
+        "description": "Grain: BankID x QuarterID x AssetClassID (6,400 rows across 80 banks, 16 quarters, 5 balance-sheet classes).",
+        "columns": [
+          { "name": "CallReportLineID", "dataType": "int64", "isKey": true, "sourceColumn": "CallReportLineID", "summarizeBy": "none" },
+          { "name": "BankID", "dataType": "int64", "sourceColumn": "BankID", "summarizeBy": "none" },
+          { "name": "QuarterID", "dataType": "int64", "sourceColumn": "QuarterID", "summarizeBy": "none" },
+          { "name": "AssetClassID", "dataType": "int64", "sourceColumn": "AssetClassID", "summarizeBy": "none" },
+          { "name": "PeerGroup", "dataType": "string", "sourceColumn": "PeerGroup" },
+          { "name": "AverageBalanceUSD_M", "dataType": "double", "sourceColumn": "AverageBalanceUSD_M", "formatString": "#,##0.00" },
+          { "name": "BaseRatePct", "dataType": "double", "sourceColumn": "BaseRatePct", "formatString": "0.00" },
+          { "name": "RepricingBeta", "dataType": "double", "sourceColumn": "RepricingBeta", "formatString": "0.0000" },
+          { "name": "AnnualizedInterestFlowUSD_M", "dataType": "double", "sourceColumn": "AnnualizedInterestFlowUSD_M", "formatString": "#,##0.00" },
+          { "name": "QuarterlyInterestFlowUSD_M", "dataType": "double", "sourceColumn": "QuarterlyInterestFlowUSD_M", "formatString": "#,##0.00" },
+          { "name": "SignedAnnualNIIUSD_M", "dataType": "double", "sourceColumn": "SignedAnnualNIIUSD_M", "formatString": "#,##0.00" },
+          { "name": "SignedQuarterlyNIIUSD_M", "dataType": "double", "sourceColumn": "SignedQuarterlyNIIUSD_M", "formatString": "#,##0.00" }
+        ],
+        "partitions": [
+          {
+            "name": "FactCallReports",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Source = Csv.Document(File.Contents(pExportFolder & \"\\\\FactCallReports.csv\"), [Delimiter=\",\", Columns=12, Encoding=65001, QuoteStyle=QuoteStyle.None]),",
+                "    PromotedHeaders = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),",
+                "    ChangedType = Table.TransformColumnTypes(PromotedHeaders, {{\"CallReportLineID\", Int64.Type}, {\"BankID\", Int64.Type}, {\"QuarterID\", Int64.Type}, {\"AssetClassID\", Int64.Type}, {\"PeerGroup\", type text}, {\"AverageBalanceUSD_M\", type number}, {\"BaseRatePct\", type number}, {\"RepricingBeta\", type number}, {\"AnnualizedInterestFlowUSD_M\", type number}, {\"QuarterlyInterestFlowUSD_M\", type number}, {\"SignedAnnualNIIUSD_M\", type number}, {\"SignedQuarterlyNIIUSD_M\", type number}}),",
+                "    ValidatedRows = Table.SelectRows(ChangedType, each [AverageBalanceUSD_M] >= 0 and [QuarterID] <> null and [BankID] <> null)",
+                "in",
+                "    ValidatedRows"
+              ]
+            }
+          }
+        ],
+        "measures": [
+          {
+            "name": "Earning Assets ($M)",
+            "displayFolder": "1. Balance Sheet & NII",
+            "formatString": "$#,##0.00",
+            "expression": "CALCULATE(\n    SUM(FactCallReports[AverageBalanceUSD_M]),\n    DimAssetClass[BalanceSheetSide] = \"Asset\"\n)"
+          },
+          {
+            "name": "Interest-Bearing Liabilities ($M)",
+            "displayFolder": "1. Balance Sheet & NII",
+            "formatString": "$#,##0.00",
+            "expression": "CALCULATE(\n    SUM(FactCallReports[AverageBalanceUSD_M]),\n    DimAssetClass[BalanceSheetSide] = \"Liability\"\n)"
+          },
+          {
+            "name": "Retail CASA Deposits ($M)",
+            "displayFolder": "1. Balance Sheet & NII",
+            "formatString": "$#,##0.00",
+            "expression": "CALCULATE(\n    SUM(FactCallReports[AverageBalanceUSD_M]),\n    DimAssetClass[AssetClass] = \"Retail CASA Deposits\"\n)"
+          },
+          {
+            "name": "Wholesale Term Deposits ($M)",
+            "displayFolder": "1. Balance Sheet & NII",
+            "formatString": "$#,##0.00",
+            "expression": "CALCULATE(\n    SUM(FactCallReports[AverageBalanceUSD_M]),\n    DimAssetClass[AssetClass] = \"Wholesale Term Deposits\"\n)"
+          },
+          {
+            "name": "CASA Share (%)",
+            "displayFolder": "1. Balance Sheet & NII",
+            "formatString": "0.00%",
+            "expression": "DIVIDE([Retail CASA Deposits ($M)], [Interest-Bearing Liabilities ($M)], 0)"
+          },
+          {
+            "name": "Interest Income ($M)",
+            "displayFolder": "1. Balance Sheet & NII",
+            "formatString": "$#,##0.00",
+            "expression": "CALCULATE(\n    SUM(FactCallReports[AnnualizedInterestFlowUSD_M]),\n    DimAssetClass[BalanceSheetSide] = \"Asset\"\n)"
+          },
+          {
+            "name": "Interest Expense ($M)",
+            "displayFolder": "1. Balance Sheet & NII",
+            "formatString": "$#,##0.00",
+            "expression": "CALCULATE(\n    SUM(FactCallReports[AnnualizedInterestFlowUSD_M]),\n    DimAssetClass[BalanceSheetSide] = \"Liability\"\n)"
+          },
+          {
+            "name": "Base NII ($M)",
+            "displayFolder": "1. Balance Sheet & NII",
+            "formatString": "$#,##0.00",
+            "expression": "SUM(FactCallReports[SignedAnnualNIIUSD_M])"
+          },
+          {
+            "name": "Base NIM (%)",
+            "displayFolder": "1. Balance Sheet & NII",
+            "formatString": "0.00%",
+            "expression": "DIVIDE([Base NII ($M)], [Earning Assets ($M)], 0)"
+          },
+          {
+            "name": "Base NIM (Bps)",
+            "displayFolder": "1. Balance Sheet & NII",
+            "formatString": "#,##0.00",
+            "expression": "[Base NIM (%)] * 10000"
+          },
+          {
+            "name": "Blended Asset Beta",
+            "displayFolder": "2. Deposit & Asset Betas",
+            "formatString": "0.0000",
+            "expression": "DIVIDE(\n    CALCULATE(\n        SUMX(FactCallReports, FactCallReports[AverageBalanceUSD_M] * FactCallReports[RepricingBeta]),\n        DimAssetClass[BalanceSheetSide] = \"Asset\"\n    ),\n    [Earning Assets ($M)],\n    0\n)"
+          },
+          {
+            "name": "Blended Deposit Beta",
+            "displayFolder": "2. Deposit & Asset Betas",
+            "formatString": "0.0000",
+            "expression": "DIVIDE(\n    CALCULATE(\n        SUMX(FactCallReports, FactCallReports[AverageBalanceUSD_M] * FactCallReports[RepricingBeta]),\n        DimAssetClass[BalanceSheetSide] = \"Liability\"\n    ),\n    [Interest-Bearing Liabilities ($M)],\n    0\n)"
+          },
+          {
+            "name": "Net Repricing Gap Beta",
+            "displayFolder": "2. Deposit & Asset Betas",
+            "formatString": "0.0000",
+            "expression": "DIVIDE(\n    CALCULATE(\n        SUMX(FactCallReports, FactCallReports[AverageBalanceUSD_M] * FactCallReports[RepricingBeta]),\n        DimAssetClass[BalanceSheetSide] = \"Asset\"\n    ) -\n    CALCULATE(\n        SUMX(FactCallReports, FactCallReports[AverageBalanceUSD_M] * FactCallReports[RepricingBeta]),\n        DimAssetClass[BalanceSheetSide] = \"Liability\"\n    ),\n    [Earning Assets ($M)],\n    0\n)"
+          },
+          {
+            "name": "NII +100 Bps Shock ($M)",
+            "displayFolder": "3. Rate Shocks",
+            "formatString": "$#,##0.00",
+            "expression": "SUMX(\n    FactCallReports,\n    VAR _bal = FactCallReports[AverageBalanceUSD_M]\n    VAR _shockedRate = MAX(0, FactCallReports[BaseRatePct] + FactCallReports[RepricingBeta] * 1.00)\n    VAR _side = RELATED(DimAssetClass[BalanceSheetSide])\n    RETURN\n        IF(_side = \"Asset\", 1, -1) * _bal * (_shockedRate / 100)\n)"
+          },
+          {
+            "name": "NII +200 Bps Shock ($M)",
+            "displayFolder": "3. Rate Shocks",
+            "formatString": "$#,##0.00",
+            "expression": "SUMX(\n    FactCallReports,\n    VAR _bal = FactCallReports[AverageBalanceUSD_M]\n    VAR _shockedRate = MAX(0, FactCallReports[BaseRatePct] + FactCallReports[RepricingBeta] * 2.00)\n    VAR _side = RELATED(DimAssetClass[BalanceSheetSide])\n    RETURN\n        IF(_side = \"Asset\", 1, -1) * _bal * (_shockedRate / 100)\n)"
+          },
+          {
+            "name": "NIM +100 Bps Shock (Bps)",
+            "displayFolder": "3. Rate Shocks",
+            "formatString": "#,##0.00",
+            "expression": "DIVIDE([NII +100 Bps Shock ($M)], [Earning Assets ($M)], 0) * 10000"
+          },
+          {
+            "name": "NIM +200 Bps Shock (Bps)",
+            "displayFolder": "3. Rate Shocks",
+            "formatString": "#,##0.00",
+            "expression": "DIVIDE([NII +200 Bps Shock ($M)], [Earning Assets ($M)], 0) * 10000"
+          },
+          {
+            "name": "NIM Delta +100 Bps (Bps)",
+            "displayFolder": "3. Rate Shocks",
+            "formatString": "+#,##0.00;-#,##0.00;0.00",
+            "expression": "[NIM +100 Bps Shock (Bps)] - [Base NIM (Bps)]"
+          },
+          {
+            "name": "NIM Delta +200 Bps (Bps)",
+            "displayFolder": "3. Rate Shocks",
+            "formatString": "+#,##0.00;-#,##0.00;0.00",
+            "expression": "[NIM +200 Bps Shock (Bps)] - [Base NIM (Bps)]"
+          },
+          {
+            "name": "Base NIM Prior Quarter (Bps)",
+            "displayFolder": "4. Time Intelligence",
+            "formatString": "#,##0.00",
+            "expression": "VAR _curIdx = MAX(DimQuarter[QuarterIndex])\nRETURN\n    CALCULATE(\n        [Base NIM (Bps)],\n        REMOVEFILTERS(DimQuarter),\n        DimQuarter[QuarterIndex] = _curIdx - 1\n    )"
+          },
+          {
+            "name": "NIM QoQ Bps Change",
+            "displayFolder": "4. Time Intelligence",
+            "formatString": "+#,##0.00;-#,##0.00;0.00",
+            "expression": "VAR _prev = [Base NIM Prior Quarter (Bps)]\nRETURN\n    IF(NOT ISBLANK(_prev), [Base NIM (Bps)] - _prev, BLANK())"
+          },
+          {
+            "name": "Base NIM Prior Year (Bps)",
+            "displayFolder": "4. Time Intelligence",
+            "formatString": "#,##0.00",
+            "expression": "VAR _curIdx = MAX(DimQuarter[QuarterIndex])\nRETURN\n    CALCULATE(\n        [Base NIM (Bps)],\n        REMOVEFILTERS(DimQuarter),\n        DimQuarter[QuarterIndex] = _curIdx - 4\n    )"
+          },
+          {
+            "name": "NIM YoY Bps Change",
+            "displayFolder": "4. Time Intelligence",
+            "formatString": "+#,##0.00;-#,##0.00;0.00",
+            "expression": "VAR _prevYr = [Base NIM Prior Year (Bps)]\nRETURN\n    IF(NOT ISBLANK(_prevYr), [Base NIM (Bps)] - _prevYr, BLANK())"
+          },
+          {
+            "name": "Active RLS User",
+            "displayFolder": "5. RLS Diagnostics",
+            "expression": "USERPRINCIPALNAME()"
+          },
+          {
+            "name": "Visible Peer Groups",
+            "displayFolder": "5. RLS Diagnostics",
+            "expression": "CONCATENATEX(\n    VALUES(DimSecurityMap[PeerGroup]),\n    DimSecurityMap[PeerGroup],\n    \", \",\n    DimSecurityMap[PeerGroup],\n    ASC\n)"
+          }
+        ]
+      },
+      {
+        "name": "DimBank",
+        "description": "FDIC Institution Dimension (80 regional banks across 4 peer groups).",
+        "columns": [
+          { "name": "BankID", "dataType": "int64", "isKey": true, "sourceColumn": "BankID", "summarizeBy": "none" },
+          { "name": "FDICCertID", "dataType": "int64", "sourceColumn": "FDICCertID", "summarizeBy": "none" },
+          { "name": "BankName", "dataType": "string", "sourceColumn": "BankName" },
+          { "name": "PeerGroup", "dataType": "string", "sourceColumn": "PeerGroup" },
+          { "name": "CharterType", "dataType": "string", "sourceColumn": "CharterType" },
+          { "name": "AssetTier", "dataType": "string", "sourceColumn": "AssetTier" },
+          { "name": "FundingArchetype", "dataType": "string", "sourceColumn": "FundingArchetype" },
+          { "name": "BaseEarningAssetsUSD_M", "dataType": "double", "sourceColumn": "BaseEarningAssetsUSD_M", "formatString": "#,##0.00" }
+        ],
+        "partitions": [
+          {
+            "name": "DimBank",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Source = Csv.Document(File.Contents(pExportFolder & \"\\\\DimBank.csv\"), [Delimiter=\",\", Columns=8, Encoding=65001, QuoteStyle=QuoteStyle.None]),",
+                "    PromotedHeaders = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),",
+                "    ChangedType = Table.TransformColumnTypes(PromotedHeaders, {{\"BankID\", Int64.Type}, {\"FDICCertID\", Int64.Type}, {\"BankName\", type text}, {\"PeerGroup\", type text}, {\"CharterType\", type text}, {\"AssetTier\", type text}, {\"FundingArchetype\", type text}, {\"BaseEarningAssetsUSD_M\", type number}})",
+                "in",
+                "    ChangedType"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "DimQuarter",
+        "description": "16-quarter calendar & macro Fed Funds dimension (2022-Q1 to 2025-Q4).",
+        "columns": [
+          { "name": "QuarterID", "dataType": "int64", "isKey": true, "sourceColumn": "QuarterID", "summarizeBy": "none" },
+          { "name": "QuarterLabel", "dataType": "string", "sourceColumn": "QuarterLabel", "sortByColumn": "QuarterIndex" },
+          { "name": "Year", "dataType": "int64", "sourceColumn": "Year", "summarizeBy": "none" },
+          { "name": "QuarterNum", "dataType": "int64", "sourceColumn": "QuarterNum", "summarizeBy": "none" },
+          { "name": "QuarterIndex", "dataType": "int64", "sourceColumn": "QuarterIndex", "summarizeBy": "none" },
+          { "name": "QuarterStartDate", "dataType": "dateTime", "sourceColumn": "QuarterStartDate", "formatString": "yyyy-mm-dd" },
+          { "name": "FedFundsPct", "dataType": "double", "sourceColumn": "FedFundsPct", "formatString": "0.00" }
+        ],
+        "partitions": [
+          {
+            "name": "DimQuarter",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Source = Csv.Document(File.Contents(pExportFolder & \"\\\\DimQuarter.csv\"), [Delimiter=\",\", Columns=7, Encoding=65001, QuoteStyle=QuoteStyle.None]),",
+                "    PromotedHeaders = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),",
+                "    ChangedType = Table.TransformColumnTypes(PromotedHeaders, {{\"QuarterID\", Int64.Type}, {\"QuarterLabel\", type text}, {\"Year\", Int64.Type}, {\"QuarterNum\", Int64.Type}, {\"QuarterIndex\", Int64.Type}, {\"QuarterStartDate\", type date}, {\"FedFundsPct\", type number}})",
+                "in",
+                "    ChangedType"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "DimAssetClass",
+        "description": "Balance-sheet asset/liability classes with FDIC schedules and repricing betas (0.25 CASA vs 0.75 Wholesale).",
+        "columns": [
+          { "name": "AssetClassID", "dataType": "int64", "isKey": true, "sourceColumn": "AssetClassID", "summarizeBy": "none" },
+          { "name": "AssetClass", "dataType": "string", "sourceColumn": "AssetClass" },
+          { "name": "BalanceSheetSide", "dataType": "string", "sourceColumn": "BalanceSheetSide" },
+          { "name": "FDICSchedule", "dataType": "string", "sourceColumn": "FDICSchedule" },
+          { "name": "RepricingBeta", "dataType": "double", "sourceColumn": "RepricingBeta", "formatString": "0.00" },
+          { "name": "BaseSpreadPct", "dataType": "double", "sourceColumn": "BaseSpreadPct", "formatString": "0.00" },
+          { "name": "RateSensitivityBucket", "dataType": "string", "sourceColumn": "RateSensitivityBucket" }
+        ],
+        "partitions": [
+          {
+            "name": "DimAssetClass",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Source = Csv.Document(File.Contents(pExportFolder & \"\\\\DimAssetClass.csv\"), [Delimiter=\",\", Columns=7, Encoding=65001, QuoteStyle=QuoteStyle.None]),",
+                "    PromotedHeaders = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),",
+                "    ChangedType = Table.TransformColumnTypes(PromotedHeaders, {{\"AssetClassID\", Int64.Type}, {\"AssetClass\", type text}, {\"BalanceSheetSide\", type text}, {\"FDICSchedule\", type text}, {\"RepricingBeta\", type number}, {\"BaseSpreadPct\", type number}, {\"RateSensitivityBucket\", type text}})",
+                "in",
+                "    ChangedType"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "DimSecurityMap",
+        "description": "1:* Dynamic RLS security bridge mapping Regional PeerGroup to Treasury Heads and Group CRO.",
+        "columns": [
+          { "name": "SecurityID", "dataType": "int64", "sourceColumn": "SecurityID", "summarizeBy": "none" },
+          { "name": "PeerGroup", "dataType": "string", "isKey": true, "sourceColumn": "PeerGroup" },
+          { "name": "TreasuryEmail", "dataType": "string", "sourceColumn": "TreasuryEmail" },
+          { "name": "GroupCROEmail", "dataType": "string", "sourceColumn": "GroupCROEmail" },
+          { "name": "RoleTitle", "dataType": "string", "sourceColumn": "RoleTitle" },
+          { "name": "CRORoleTitle", "dataType": "string", "sourceColumn": "CRORoleTitle" }
+        ],
+        "partitions": [
+          {
+            "name": "DimSecurityMap",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Source = Csv.Document(File.Contents(pExportFolder & \"\\\\DimSecurityMap.csv\"), [Delimiter=\",\", Columns=6, Encoding=65001, QuoteStyle=QuoteStyle.None]),",
+                "    PromotedHeaders = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),",
+                "    ChangedType = Table.TransformColumnTypes(PromotedHeaders, {{\"SecurityID\", Int64.Type}, {\"PeerGroup\", type text}, {\"TreasuryEmail\", type text}, {\"GroupCROEmail\", type text}, {\"RoleTitle\", type text}, {\"CRORoleTitle\", type text}})",
+                "in",
+                "    ChangedType"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "ALM Rate Shock & Trend",
+        "description": "Switches NIM / NII measures across Actual, QoQ/YoY Bps Change, and +100/+200 Bps Deposit-Beta Shocks.",
+        "calculationGroup": {
+          "precedence": 10,
+          "calculationItems": [
+            {
+              "name": "Actual",
+              "ordinal": 0,
+              "expression": "SELECTEDMEASURE()"
+            },
+            {
+              "name": "QoQ Bps Change",
+              "ordinal": 1,
+              "expression": "VAR _curIdx = MAX(DimQuarter[QuarterIndex])\nVAR _curVal = SELECTEDMEASURE()\nVAR _prevVal =\n    CALCULATE(\n        SELECTEDMEASURE(),\n        REMOVEFILTERS(DimQuarter),\n        DimQuarter[QuarterIndex] = _curIdx - 1\n    )\nRETURN\n    IF(\n        ISSELECTEDMEASURE([Base NIM (Bps)]),\n        IF(NOT ISBLANK(_prevVal), _curVal - _prevVal, BLANK()),\n        _curVal - _prevVal\n    )",
+              "formatStringDefinition": {
+                "expression": "\"+0.0;-0.0;0.0\""
+              }
+            },
+            {
+              "name": "YoY Bps Change",
+              "ordinal": 2,
+              "expression": "VAR _curIdx = MAX(DimQuarter[QuarterIndex])\nVAR _curVal = SELECTEDMEASURE()\nVAR _prevYrVal =\n    CALCULATE(\n        SELECTEDMEASURE(),\n        REMOVEFILTERS(DimQuarter),\n        DimQuarter[QuarterIndex] = _curIdx - 4\n    )\nRETURN\n    IF(\n        ISSELECTEDMEASURE([Base NIM (Bps)]),\n        IF(NOT ISBLANK(_prevYrVal), _curVal - _prevYrVal, BLANK()),\n        _curVal - _prevYrVal\n    )",
+              "formatStringDefinition": {
+                "expression": "\"+0.0;-0.0;0.0\""
+              }
+            },
+            {
+              "name": "+100 Bps Shock",
+              "ordinal": 3,
+              "expression": "IF(\n    ISSELECTEDMEASURE([Base NII ($M)]),\n    [NII +100 Bps Shock ($M)],\n    IF(\n        ISSELECTEDMEASURE([Base NIM (Bps)]),\n        [NIM +100 Bps Shock (Bps)],\n        SELECTEDMEASURE()\n    )\n)"
+            },
+            {
+              "name": "+200 Bps Shock",
+              "ordinal": 4,
+              "expression": "IF(\n    ISSELECTEDMEASURE([Base NII ($M)]),\n    [NII +200 Bps Shock ($M)],\n    IF(\n        ISSELECTEDMEASURE([Base NIM (Bps)]),\n        [NIM +200 Bps Shock (Bps)],\n        SELECTEDMEASURE()\n    )\n)"
+            }
+          ]
+        },
+        "columns": [
+          {
+            "name": "ALM Scenario",
+            "dataType": "string",
+            "sourceColumn": "Name",
+            "sortByColumn": "Ordinal"
+          },
+          {
+            "name": "Ordinal",
+            "dataType": "int64",
+            "isHidden": true,
+            "sourceColumn": "Ordinal"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "ALM Rate Shock & Trend",
+            "mode": "import",
+            "source": {
+              "type": "calculationGroup"
+            }
+          }
+        ]
+      }
+    ],
+    "relationships": [
+      {
+        "name": "FactCallReports_to_DimBank",
+        "fromTable": "FactCallReports",
+        "fromColumn": "BankID",
+        "toTable": "DimBank",
+        "toColumn": "BankID",
+        "crossFilteringBehavior": "oneDirection"
+      },
+      {
+        "name": "FactCallReports_to_DimQuarter",
+        "fromTable": "FactCallReports",
+        "fromColumn": "QuarterID",
+        "toTable": "DimQuarter",
+        "toColumn": "QuarterID",
+        "crossFilteringBehavior": "oneDirection"
+      },
+      {
+        "name": "FactCallReports_to_DimAssetClass",
+        "fromTable": "FactCallReports",
+        "fromColumn": "AssetClassID",
+        "toTable": "DimAssetClass",
+        "toColumn": "AssetClassID",
+        "crossFilteringBehavior": "oneDirection"
+      },
+      {
+        "name": "FactCallReports_to_DimSecurityMap",
+        "fromTable": "FactCallReports",
+        "fromColumn": "PeerGroup",
+        "toTable": "DimSecurityMap",
+        "toColumn": "PeerGroup",
+        "crossFilteringBehavior": "oneDirection"
+      }
+    ],
+    "roles": [
+      {
+        "name": "Treasury_Dynamic_RLS",
+        "modelPermission": "read",
+        "tablePermissions": [
+          {
+            "name": "DimSecurityMap",
+            "filterExpression": "[TreasuryEmail] = USERPRINCIPALNAME() || [GroupCROEmail] = USERPRINCIPALNAME()"
+          }
+        ]
+      }
+    ]
+  }
+}

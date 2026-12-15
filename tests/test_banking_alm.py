@@ -10,18 +10,23 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from api import app
+from api import _create_bearer_token, app
 from bankkit.alm_math import (
+    BASEL_CURVE_SCENARIOS,
     apply_rls_filter,
     compute_archetype_shock_summary,
     compute_bank_quarter_alm_summary,
+    compute_basel_curve_shock_bank_frame,
+    compute_basel_curve_shock_summary,
     compute_peer_group_shock_summary,
     compute_shock_interest_flow,
 )
-from bankkit.config import ASSET_CLASSES, BANKS_PER_PEER, NUM_BANKS, PEER_GROUPS, QUARTERS
+from bankkit.config import ASSET_CLASSES, BANKS_PER_PEER, NUM_BANKS, PEER_GROUPS, PROJECT_ROOT, QUARTERS
 from bankkit.fdic_api import (
     FDICBankFindClient,
+    build_offline_fdic_mock_transport,
     map_fdic_records_to_fact_call_reports,
+    refresh_fdic_multi_quarter_snapshot,
     repdte_to_quarter_id,
     state_to_peer_group,
 )
@@ -369,5 +374,237 @@ def test_fastapi_endpoints_and_rls(api_client: TestClient) -> None:
     schema_resp = api_client.get("/openapi.json")
     assert schema_resp.status_code == 200
     assert json.loads(schema_resp.text)["paths"].keys() >= {
-        "/health", "/summary", "/rls/{manager_email}", "/shock/simulate"
+        "/health",
+        "/metrics",
+        "/auth/token",
+        "/summary",
+        "/rls/portfolio",
+        "/rls/{manager_email}",
+        "/scenarios/basel-iii",
+        "/shock/simulate",
     }
+
+
+def test_basel_iii_curve_shock_scenarios(star_schema_bundle) -> None:
+    fact = star_schema_bundle["fact"]
+    dim_bank = star_schema_bundle["dim_bank"]
+    dim_quarter = star_schema_bundle["dim_quarter"]
+    dim_asset_class = star_schema_bundle["dim_asset_class"]
+
+    res = compute_basel_curve_shock_summary(
+        fact, dim_bank, dim_quarter, dim_asset_class, quarter_label="2025-Q4"
+    )
+    assert res["quarter"] == "2025-Q4"
+    scenarios = {s["scenario"]: s for s in res["scenarios"]}
+    assert set(scenarios.keys()) == {cfg["scenario"] for cfg in BASEL_CURVE_SCENARIOS}
+
+    # +200 bps Parallel matches verified Retail-CASA (+59.45) vs Wholesale-Heavy (-25.93)
+    p200_arch = {a["funding_archetype"]: a for a in scenarios["+200 bps Parallel"]["archetypes"]}
+    assert p200_arch["Retail-CASA Core"]["nim_delta_bps"] == pytest.approx(59.45, abs=0.02)
+    assert p200_arch["Wholesale-Heavy"]["nim_delta_bps"] == pytest.approx(-25.93, abs=0.02)
+    assert p200_arch["Wholesale-Heavy"]["eve_delta_pct"] < p200_arch["Retail-CASA Core"]["eve_delta_pct"]
+
+    # -200 bps Parallel flips sign cleanly
+    m200_arch = {a["funding_archetype"]: a for a in scenarios["-200 bps Parallel"]["archetypes"]}
+    assert m200_arch["Retail-CASA Core"]["nim_delta_bps"] == pytest.approx(-59.45, abs=0.02)
+    assert m200_arch["Wholesale-Heavy"]["nim_delta_bps"] == pytest.approx(25.93, abs=0.02)
+
+    # 2s10s Bear Flattener squeezes Wholesale-Heavy NIM & EVE while expanding Retail-CASA
+    bear_arch = {a["funding_archetype"]: a for a in scenarios["2s10s Bear Flattener"]["archetypes"]}
+    assert bear_arch["Retail-CASA Core"]["nim_delta_bps"] > 0.0
+    assert bear_arch["Wholesale-Heavy"]["nim_delta_bps"] < -50.0
+    assert bear_arch["Wholesale-Heavy"]["eve_delta_pct"] < 0.0
+
+    # 2s10s Bull Steepener helps Wholesale-Heavy NII & EVE
+    bull_arch = {a["funding_archetype"]: a for a in scenarios["2s10s Bull Steepener"]["archetypes"]}
+    assert bull_arch["Wholesale-Heavy"]["nim_delta_bps"] > 50.0
+    assert bull_arch["Retail-CASA Core"]["nim_delta_bps"] < 0.0
+
+    with pytest.raises(ValueError):
+        compute_basel_curve_shock_bank_frame(
+            fact, dim_bank, dim_quarter, dim_asset_class, scenario_name="Invalid Curve"
+        )
+    with pytest.raises(ValueError):
+        compute_basel_curve_shock_bank_frame(
+            fact, dim_bank, dim_quarter, dim_asset_class, quarter_label="1999-Q1"
+        )
+
+
+def test_fdic_multi_quarter_persistence_and_offline_fallback(tmp_path: Path, monkeypatch) -> None:
+    transport = build_offline_fdic_mock_transport()
+    client = FDICBankFindClient(transport=transport)
+    multi = client.fetch_multi_quarter_financials(repdtes=("20250930", "20251231"), limit=10)
+    assert len(multi["20250930"]) == 10
+    assert len(multi["20251231"]) == 10
+
+    out_json = tmp_path / "fdic_multi_quarter_snapshot.json"
+    snap = refresh_fdic_multi_quarter_snapshot(
+        repdtes=("20241231", "20250331", "20251231"),
+        limit=12,
+        live=False,
+        output_path=out_json,
+    )
+    assert out_json.exists()
+    assert snap["source_mode"] == "offline_mock_transport"
+    assert snap["quarters_persisted"] == 3
+    assert snap["total_records"] == 36
+    assert snap["mapped_fact_rows"] == 36 * len(ASSET_CLASSES)
+
+    # Simulate live FDIC outage -> automatic MockTransport fallback
+    def _boom(*args, **kwargs):
+        raise httpx.ConnectError("Simulated offline CI network")
+
+    monkeypatch.setattr(FDICBankFindClient, "fetch_multi_quarter_financials", _boom, raising=True)
+    # Only fail on live (non-mock) client calls by restoring for mock transport test via monkeypatch undo
+    monkeypatch.undo()
+
+    original_fetch = FDICBankFindClient.fetch_multi_quarter_financials
+
+    def _fail_live_only(self, *args, **kwargs):
+        if self._transport is None:
+            raise httpx.ConnectError("Simulated offline CI")
+        return original_fetch(self, *args, **kwargs)
+
+    monkeypatch.setattr(FDICBankFindClient, "fetch_multi_quarter_financials", _fail_live_only)
+    fallback_json = tmp_path / "fdic_fallback.json"
+    fallback_snap = refresh_fdic_multi_quarter_snapshot(
+        repdtes=("20250930", "20251231"),
+        limit=8,
+        live=True,
+        offline_fallback=True,
+        output_path=fallback_json,
+    )
+    assert fallback_snap["source_mode"] == "offline_mock_fallback"
+    assert fallback_snap["quarters_persisted"] == 2
+    assert fallback_snap["total_records"] == 16
+
+
+def test_fastapi_auth_protected_rls_metrics_and_basel(api_client: TestClient) -> None:
+    # 1. Missing credentials on protected /rls/portfolio -> 401
+    assert api_client.get("/rls/portfolio").status_code == 401
+
+    # 2. Invalid / tampered Bearer token -> 401
+    assert api_client.get("/rls/portfolio", headers={"Authorization": "Bearer invalid.token.sig"}).status_code == 401
+    assert api_client.get("/rls/portfolio", headers={"Authorization": "Basic abc"}).status_code == 401
+
+    # 3. Expired Bearer token -> 401
+    expired_tok = _create_bearer_token("west.treasury@bank.in", ["West"], ttl_seconds=-10)
+    assert api_client.get("/rls/portfolio", headers={"Authorization": f"Bearer {expired_tok}"}).status_code == 401
+
+    # 4. Unknown principal token issuance -> 401
+    assert api_client.post("/auth/token", json={"email": "intruder@external.com"}).status_code == 401
+
+    # 5. Valid Bearer token issuance & /rls/portfolio isolation
+    tok_resp = api_client.post("/auth/token", json={"email": "west.treasury@bank.in", "ttl_seconds": 600})
+    assert tok_resp.status_code == 200
+    tok_data = tok_resp.json()
+    assert tok_data["token_type"] == "bearer"
+    assert tok_data["visible_peer_groups"] == ["West"]
+
+    port_resp = api_client.get(
+        "/rls/portfolio?shock_bps=200",
+        headers={"Authorization": f"Bearer {tok_data['access_token']}"},
+    )
+    assert port_resp.status_code == 200
+    p_data = port_resp.json()
+    assert p_data["auth_method"] == "bearer_hmac"
+    assert p_data["visible_bank_count"] == BANKS_PER_PEER
+    assert p_data["visible_peer_groups"] == ["West"]
+    assert all(b["peer_group"] == "West" for b in p_data["banks"])
+
+    # 6. Spoofed X-Manager-Email header alongside Bearer token -> 403
+    spoof_resp = api_client.get(
+        "/rls/portfolio",
+        headers={
+            "Authorization": f"Bearer {tok_data['access_token']}",
+            "X-Manager-Email": "cro@bank.in",
+        },
+    )
+    assert spoof_resp.status_code == 403
+
+    # 7. Valid X-Manager-Email header without Bearer -> 200; unknown -> 403
+    hdr_resp = api_client.get("/rls/portfolio", headers={"X-Manager-Email": "midwest.treasury@bank.in"})
+    assert hdr_resp.status_code == 200
+    assert hdr_resp.json()["auth_method"] == "header_x_manager_email"
+    assert hdr_resp.json()["visible_peer_groups"] == ["Midwest"]
+    assert api_client.get("/rls/portfolio", headers={"X-Manager-Email": "nobody@bank.in"}).status_code == 403
+
+    # 8. Basel III Curve Shocks endpoint (enterprise + RLS scoped)
+    basel_resp = api_client.get("/scenarios/basel-iii?quarter=2025-Q4")
+    assert basel_resp.status_code == 200
+    b_data = basel_resp.json()
+    assert len(b_data["scenarios"]) == 4
+    assert len(b_data["scoped_peer_groups"]) == 4
+
+    basel_west = api_client.get(
+        "/scenarios/basel-iii?quarter=2025-Q4",
+        headers={"Authorization": f"Bearer {tok_data['access_token']}"},
+    )
+    assert basel_west.status_code == 200
+    assert basel_west.json()["scoped_peer_groups"] == ["West"]
+    assert basel_west.json()["scenarios"][0]["bank_count"] == BANKS_PER_PEER
+
+    # 9. /metrics observability endpoint + trace headers
+    metrics_resp = api_client.get("/metrics")
+    assert metrics_resp.status_code == 200
+    assert "X-Request-ID" in metrics_resp.headers
+    assert "X-Process-Time-Ms" in metrics_resp.headers
+    m_data = metrics_resp.json()
+    assert m_data["requests_total"] >= 1
+    assert m_data["banks_loaded"] == NUM_BANKS
+    assert m_data["alco_psi_status"] in {"Stable", "Watch", "Drift"}
+
+
+def test_powerbi_model_bim_sync_and_artifacts(star_schema_bundle) -> None:
+    bim_path = PROJECT_ROOT / "powerbi" / "model.bim"
+    assert bim_path.exists()
+    bim = json.loads(bim_path.read_text(encoding="utf-8"))
+    assert bim["compatibilityLevel"] == 1600
+
+    tables = {t["name"]: t for t in bim["model"]["tables"]}
+    expected_tables = {
+        "FactCallReports": star_schema_bundle["fact"],
+        "DimBank": star_schema_bundle["dim_bank"],
+        "DimQuarter": star_schema_bundle["dim_quarter"],
+        "DimAssetClass": star_schema_bundle["dim_asset_class"],
+        "DimSecurityMap": star_schema_bundle["dim_security_map"],
+    }
+    for t_name, df in expected_tables.items():
+        assert t_name in tables
+        bim_cols = [c["name"] for c in tables[t_name]["columns"]]
+        assert bim_cols == list(df.columns)
+
+    assert "ALM Rate Shock & Trend" in tables
+    calc_items = [item["name"] for item in tables["ALM Rate Shock & Trend"]["calculationGroup"]["calculationItems"]]
+    assert calc_items == ["Actual", "QoQ Bps Change", "YoY Bps Change", "+100 Bps Shock", "+200 Bps Shock"]
+
+    rels = {(r["fromTable"], r["fromColumn"], r["toTable"], r["toColumn"]) for r in bim["model"]["relationships"]}
+    assert rels == {
+        ("FactCallReports", "BankID", "DimBank", "BankID"),
+        ("FactCallReports", "QuarterID", "DimQuarter", "QuarterID"),
+        ("FactCallReports", "AssetClassID", "DimAssetClass", "AssetClassID"),
+        ("FactCallReports", "PeerGroup", "DimSecurityMap", "PeerGroup"),
+    }
+
+    roles = {r["name"]: r for r in bim["model"]["roles"]}
+    assert "Treasury_Dynamic_RLS" in roles
+    rls_expr = roles["Treasury_Dynamic_RLS"]["tablePermissions"][0]["filterExpression"]
+    assert rls_expr == "[TreasuryEmail] = USERPRINCIPALNAME() || [GroupCROEmail] = USERPRINCIPALNAME()"
+
+    # Verify DAX measures synced from dax/alm_nim_rls.dax
+    fact_measures = {m["name"] for m in tables["FactCallReports"]["measures"]}
+    assert {
+        "Base NII ($M)",
+        "Base NIM (Bps)",
+        "Blended Deposit Beta",
+        "NII +200 Bps Shock ($M)",
+        "NIM Delta +200 Bps (Bps)",
+        "NIM QoQ Bps Change",
+        "NIM YoY Bps Change",
+        "Active RLS User",
+    }.issubset(fact_measures)
+
+    # Verify Level 10 visual & web artifacts exist
+    assert (PROJECT_ROOT / "images" / "demo.gif").exists()
+    assert (PROJECT_ROOT / "site" / "index.html").exists()
+    assert (PROJECT_ROOT / "site" / "images" / "demo.gif").exists()

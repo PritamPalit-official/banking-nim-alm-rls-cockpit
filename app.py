@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import matplotlib
 
 matplotlib.use("Agg")
@@ -14,9 +16,11 @@ from bankkit.alm_math import (
     apply_rls_filter,
     compute_archetype_shock_summary,
     compute_bank_quarter_alm_summary,
+    compute_basel_curve_shock_summary,
     compute_peer_group_shock_summary,
     compute_shock_interest_flow,
 )
+from bankkit.config import FDIC_SNAPSHOT_PATH
 from bankkit.generator import load_or_generate_call_reports
 from bankkit.monitoring import compute_alco_psi_report
 
@@ -142,8 +146,9 @@ def main() -> None:
     )
     c5.metric("Blended Deposit Beta", f"{blended_dep_beta:.4f}", delta=f"CASA {casa_share_pct:.1f}%")
 
-    tab1, tab2, tab3, tab4 = st.tabs([
+    tab1, tab2, tab3, tab4, tab5 = st.tabs([
         "Rate-Shock Matrix & Archetypes",
+        "Basel III Curve Shocks (EVE & NII)",
         "NIM Trajectory & Beta Dispersion",
         "Bank-Level Governance & RLS Audit",
         "Governance & PSI Drift",
@@ -203,6 +208,69 @@ def main() -> None:
         )
 
     with tab2:
+        st.subheader(f"Basel III IRRBB Curve Shock Suite — NII & Economic Value of Equity ({selected_quarter})")
+        st.caption(
+            "Scenarios: +200 bps Parallel | -200 bps Parallel | 2s10s Bear Flattener (+250/+150/+50 bps) | 2s10s Bull Steepener (-250/-150/-50 bps)"
+        )
+        rls_banks = dim_bank[dim_bank["PeerGroup"].isin(visible_peers)].copy()
+        basel_res = compute_basel_curve_shock_summary(
+            fact_call_reports=rls_fact,
+            dim_bank=rls_banks,
+            dim_quarter=dim_quarter,
+            dim_asset_class=dim_asset_class,
+            quarter_label=selected_quarter,
+        )
+
+        scenario_rows = []
+        arch_rows = []
+        for s in basel_res["scenarios"]:
+            ent = s["enterprise"]
+            scenario_rows.append(
+                {
+                    "Scenario": s["scenario"],
+                    "2Y / 5Y / 10Y (bps)": f"{s['short_bps']:+d} / {s['mid_bps']:+d} / {s['long_bps']:+d}",
+                    "NII Base ($M)": ent["nii_base_m"],
+                    "NII Shocked ($M)": ent["nii_shocked_m"],
+                    "NII Delta ($M)": ent["nii_delta_m"],
+                    "NIM Delta (bps)": ent["nim_delta_bps"],
+                    "EVE Base ($M)": ent["eve_base_m"],
+                    "EVE Delta ($M)": ent["eve_delta_m"],
+                    "EVE Delta (% Equity)": ent["eve_delta_pct"],
+                }
+            )
+            for a in s["archetypes"]:
+                arch_rows.append(
+                    {
+                        "Scenario": s["scenario"],
+                        "Funding Archetype": a["funding_archetype"],
+                        "NIM Delta (bps)": a["nim_delta_bps"],
+                        "EVE Delta (% Equity)": a["eve_delta_pct"],
+                    }
+                )
+
+        st.dataframe(pd.DataFrame(scenario_rows), use_container_width=True, hide_index=True)
+
+        arch_df = pd.DataFrame(arch_rows)
+        col_c1, col_c2 = st.columns(2)
+        with col_c1:
+            st.markdown("**NIM Delta (bps) by Funding Archetype & Curve Scenario**")
+            nim_piv = arch_df.pivot(index="Scenario", columns="Funding Archetype", values="NIM Delta (bps)")
+            st.bar_chart(nim_piv)
+        with col_c2:
+            st.markdown("**EVE Delta (% of Equity) by Funding Archetype & Curve Scenario**")
+            eve_piv = arch_df.pivot(index="Scenario", columns="Funding Archetype", values="EVE Delta (% Equity)")
+            st.bar_chart(eve_piv)
+
+        if FDIC_SNAPSHOT_PATH.exists():
+            with st.expander("Multi-Quarter FDIC BankFind Historical Persistence Snapshot"):
+                fdic_snap = json.loads(FDIC_SNAPSHOT_PATH.read_text(encoding="utf-8"))
+                st.caption(
+                    f"Source: `{fdic_snap['source_mode']}` | Quarters: `{fdic_snap['quarters_persisted']}` | "
+                    f"Institutions: `{fdic_snap['unique_institutions']}` | Records: `{fdic_snap['total_records']}`"
+                )
+                st.dataframe(pd.DataFrame(fdic_snap["quarter_summaries"]), use_container_width=True, hide_index=True)
+
+    with tab3:
         col_a, col_b = st.columns(2)
         with col_a:
             st.subheader("Quarterly NIM Trajectory (bps)")
@@ -247,7 +315,7 @@ def main() -> None:
             st.pyplot(fig)
             plt.close(fig)
 
-    with tab3:
+    with tab4:
         st.subheader(f"Visible FDIC Institutions ({selected_quarter}, {custom_shock_bps:+d} Bps Shock)")
         display_cols = [
             "FDICCertID", "BankName", "PeerGroup", "AssetTier", "FundingArchetype",
@@ -264,7 +332,7 @@ def main() -> None:
         with st.expander("Dynamic RLS Security Mapping (`DimSecurityMap`)"):
             st.dataframe(dim_security_map, use_container_width=True, hide_index=True)
 
-    with tab4:
+    with tab5:
         st.subheader("ALCO Balance-Sheet & Deposit-Beta PSI Drift Monitor")
         st.caption(
             "Model-Risk Governance thresholds: PSI < 0.10 (Stable) | 0.10 <= PSI < 0.25 (Watch) | PSI >= 0.25 (Drift — Re-calibrate Betas)"

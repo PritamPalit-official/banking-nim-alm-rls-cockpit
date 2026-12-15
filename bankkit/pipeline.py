@@ -10,6 +10,7 @@ from bankkit.alm_math import (
     apply_rls_filter,
     compute_archetype_shock_summary,
     compute_bank_quarter_alm_summary,
+    compute_basel_curve_shock_summary,
     compute_peer_group_shock_summary,
 )
 from bankkit.charts import generate_all_charts
@@ -68,6 +69,13 @@ def run_pipeline(
         bank_quarter_summary,
         target_quarter=latest_quarter,
         baseline_year=2024,
+    )
+    basel_curve_shocks = compute_basel_curve_shock_summary(
+        fact_call_reports=fact,
+        dim_bank=dim_bank,
+        dim_quarter=dim_quarter,
+        dim_asset_class=dim_asset_class,
+        quarter_label=latest_quarter,
     )
     chart_paths["alco_psi_drift_monitor"] = generate_psi_drift_chart(
         psi_report,
@@ -159,6 +167,7 @@ def run_pipeline(
             for _, r in archetype_shock.iterrows()
         ],
         "rls_verification": rls_checks,
+        "basel_curve_shocks": basel_curve_shocks,
         "alco_psi_drift": psi_report,
         "exported_csv_count": len(exported_csvs),
         "generated_chart_count": len(chart_paths),
