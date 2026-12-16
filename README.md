@@ -13,6 +13,7 @@
 A **Level 10 Production Asset-Liability Management (ALM)**, Net Interest Margin (NIM), Basel III IRRBB Curve-Shock (NII & EVE), Deposit-Beta stress, ALCO Population Stability Index (PSI) drift monitoring, and Dynamic Row-Level Security (RLS) analytics platform modeled after FDIC Call Reports across **80 regional banks** and **16 quarters (`2022-Q1` to `2025-Q4`)**.
 
 - **Live Streamlit ALCO Cockpit:** https://cwgwpzcv2mvgmgwyrry85n.streamlit.app/
+- **Live Tableau Public Dashboard:** https://public.tableau.com/app/profile/pritam.palit/viz/banking_nim_alm_cockpit/BankingTreasuryNIMALMCockpit
 - **Interactive GitHub Pages ALCO Portal:** https://pritampalit-official.github.io/banking-nim-alm-rls-cockpit/
 - **Architecture Decision Records:** [`docs/ADR.md`](docs/ADR.md)
 
