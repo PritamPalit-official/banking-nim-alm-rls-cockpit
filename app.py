@@ -12,6 +12,11 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
+from bankkit.alco_brief import (
+    build_rls_stress_matrix,
+    compute_custom_beta_sensitivity,
+    render_alco_board_pack_html,
+)
 from bankkit.alm_math import (
     apply_rls_filter,
     compute_archetype_shock_summary,
@@ -146,12 +151,13 @@ def main() -> None:
     )
     c5.metric("Blended Deposit Beta", f"{blended_dep_beta:.4f}", delta=f"CASA {casa_share_pct:.1f}%")
 
-    tab1, tab2, tab3, tab4, tab5 = st.tabs([
+    tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
         "Rate-Shock Matrix & Archetypes",
         "Basel III Curve Shocks (EVE & NII)",
         "NIM Trajectory & Beta Dispersion",
         "Bank-Level Governance & RLS Audit",
         "Governance & PSI Drift",
+        "Stress Matrix & ALCO Brief",
     ])
 
     with tab1:
@@ -376,6 +382,73 @@ def main() -> None:
         st.markdown(f"**Blended Deposit Beta Bucket Shift ({psi_target_q} vs 2024 Baseline)**")
         beta_tbl = pd.DataFrame(psi_report["metrics"]["blended_deposit_beta"]["buckets"])
         st.dataframe(beta_tbl, use_container_width=True, hide_index=True)
+
+    with tab6:
+        st.subheader(f"RLS-Scoped Multi-Scenario Stress Matrix (`{active_upn}`)")
+        stress_matrix = build_rls_stress_matrix(
+            rls_fact,
+            q_df,
+            dim_bank,
+            dim_quarter,
+            dim_asset_class,
+            quarter_label=selected_quarter,
+        )
+        st.dataframe(stress_matrix, use_container_width=True, hide_index=True)
+
+        alco_html = render_alco_board_pack_html(
+            active_upn=active_upn,
+            selected_quarter=selected_quarter,
+            visible_peers=visible_peers,
+            visible_banks=visible_banks,
+            stress_matrix=stress_matrix,
+            psi_status=psi_report["overall_status"],
+            max_psi=float(psi_report["max_psi"]),
+        )
+        ex1, ex2 = st.columns(2)
+        ex1.download_button(
+            "Download ALCO Treasury Stress Brief (HTML)",
+            data=alco_html.encode("utf-8"),
+            file_name="ALCO_Treasury_Stress_Brief.html",
+            mime="text/html",
+            use_container_width=True,
+        )
+        ex2.download_button(
+            "Download Stress Matrix CSV",
+            data=stress_matrix.to_csv(index=False).encode("utf-8"),
+            file_name="ALCO_Stress_Matrix.csv",
+            mime="text/csv",
+            use_container_width=True,
+        )
+
+        st.divider()
+        st.markdown("#### Custom Deposit & Loan Beta Stress Override (`st.data_editor`)")
+        beta_init = (
+            q_fact.groupby(["AssetClass", "BalanceSheetSide"], as_index=False)["RepricingBeta"]
+            .mean()
+            .rename(columns={"RepricingBeta": "Custom_Beta"})
+            .round(2)
+        )
+        edited_betas = st.data_editor(
+            beta_init,
+            disabled=["AssetClass", "BalanceSheetSide"],
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "Custom_Beta": st.column_config.NumberColumn(
+                    "Stressed Repricing Beta (0.00 - 1.50)",
+                    min_value=0.0,
+                    max_value=1.5,
+                    step=0.05,
+                    format="%.2f",
+                )
+            },
+            key="alco_beta_editor",
+        )
+        sens = compute_custom_beta_sensitivity(q_fact, q_df, edited_betas, shock_bps=int(custom_shock_bps))
+        b1, b2, b3 = st.columns(3)
+        b1.metric("Baseline NIM Delta", f"{sens['baseline_nim_delta_bps']:+.2f} bps")
+        b2.metric("Stressed Beta NIM Delta", f"{sens['stressed_nim_delta_bps']:+.2f} bps")
+        b3.metric("Beta Regime Spread Impact", f"{sens['spread_impact_bps']:+.2f} bps")
 
 
 if __name__ == "__main__":
